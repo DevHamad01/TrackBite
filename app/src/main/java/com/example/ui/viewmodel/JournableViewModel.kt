@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.util.Log
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
@@ -248,7 +249,8 @@ class JournableViewModel(
 
     // --- Logging ---
 
-    val inputText = MutableStateFlow("")
+    /** Compose state, not a flow: a text field fed by a flow lags behind and doubles or drops letters. */
+    val inputText = mutableStateOf("")
     val isProcessingAi = MutableStateFlow(false)
 
     init {

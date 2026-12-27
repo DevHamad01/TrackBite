@@ -15,6 +15,8 @@ D:\Android\sdk\platform-tools\adb.exe devices
 D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
+Emulator for risky tests (close Gradle first, memory is tight): `$env:ANDROID_AVD_HOME='D:\Android\avd'; D:\Android\sdk\emulator\emulator.exe -avd tb`
+
 ## Structure
 
 - `MainActivity.kt`: `TrackBiteApp` picks the screen from `viewModel.currentScreen`; Back goes to `AppScreen.parent`

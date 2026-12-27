@@ -96,7 +96,7 @@ fun DashboardScreen(
     val editEntryDialogTarget by viewModel.editEntryDialogTarget.collectAsState()
     val isSavedEntriesSheetOpen by viewModel.isSavedEntriesSheetOpen.collectAsState()
 
-    val inputText by viewModel.inputText.collectAsState()
+    val inputText by viewModel.inputText
     val isProcessingAi by viewModel.isProcessingAi.collectAsState()
 
     BackHandler(enabled = isCalendarExpanded) { viewModel.isCalendarExpanded.value = false }
