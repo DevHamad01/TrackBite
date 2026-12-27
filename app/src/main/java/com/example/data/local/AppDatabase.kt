@@ -18,8 +18,8 @@ import com.example.data.model.WeightLog
         SavedEntry::class,
         WeightLog::class
     ],
-    version = 3,
-    exportSchema = false
+    version = 4,
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun mealEntryDao(): MealEntryDao
@@ -29,19 +29,20 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun weightLogDao(): WeightLogDao
 
     companion object {
+        const val NAME = "trackbite_db"
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "trackbite_db"
-                ).fallbackToDestructiveMigration().build()
-                INSTANCE = instance
-                instance
+        fun getInstance(context: Context): AppDatabase =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: build(context, NAME).also { INSTANCE = it }
             }
-        }
+
+        // No destructive fallback: a missing migration must fail loudly, not erase the food log.
+        fun build(context: Context, name: String): AppDatabase =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                .addMigrations(*MIGRATIONS_TO_4)
+                .build()
     }
 }

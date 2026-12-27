@@ -1,11 +1,12 @@
 package com.example.ui.components
 
+import com.example.util.AppDates
+import com.example.report.ReportBuilder
+import com.example.report.ReportExporter
+import com.example.report.ReportOptions
+import androidx.compose.material3.MaterialTheme
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Color as AndroidColor
-import android.graphics.Paint
-import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -37,19 +37,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,17 +67,9 @@ import com.example.ui.theme.CardBorder
 import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,8 +85,9 @@ fun ExportReportDialog(
 
     var datePreset by remember { mutableStateOf("This Week") } // "This Week", "Last 30 Days", "This Month", "Custom"
     
-    val today = LocalDate.now()
-    var startDate by remember { mutableStateOf(today.minusDays(7)) }
+    val today = remember { LocalDate.now() }
+    val weekStart = AppDates.weekStart(today, AppDates.firstDay(userProfile.firstDayOfWeek))
+    var startDate by remember { mutableStateOf(weekStart) }
     var endDate by remember { mutableStateOf(today) }
 
     var showStartDatePicker by remember { mutableStateOf(false) }
@@ -112,7 +101,7 @@ fun ExportReportDialog(
     var selectedFormat by remember { mutableStateOf("PDF") } // "PDF" or "CSV"
     var isGenerating by remember { mutableStateOf(false) }
 
-    val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
+    val isRangeValid = !startDate.isAfter(endDate)
 
     AlertDialog(
         onDismissRequest = { if (!isGenerating) onDismiss() },
@@ -207,11 +196,11 @@ fun ExportReportDialog(
                                         datePreset = preset
                                         when (preset) {
                                             "This Week" -> {
-                                                startDate = today.minusDays(7)
+                                                startDate = weekStart
                                                 endDate = today
                                             }
                                             "Last 30 Days" -> {
-                                                startDate = today.minusDays(30)
+                                                startDate = today.minusDays(29)
                                                 endDate = today
                                             }
                                             "This Month" -> {
@@ -241,56 +230,36 @@ fun ExportReportDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         // Start date
-                        OutlinedTextField(
-                            value = startDate.format(dateFormatter),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("From", fontSize = 12.sp) },
-                            trailingIcon = {
-                                IconButton(onClick = {
-                                    datePreset = "Custom"
-                                    showStartDatePicker = true
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarMonth,
-                                        contentDescription = "Select Start Date",
-                                        tint = GreenPrimary
-                                    )
-                                }
+                        PickerField(
+                            value = AppDates.format(startDate),
+                            label = "From",
+                            icon = Icons.Default.CalendarMonth,
+                            iconTint = GreenPrimary,
+                            description = "Select Start Date",
+                            onClick = {
+                                datePreset = "Custom"
+                                showStartDatePicker = true
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    datePreset = "Custom"
-                                    showStartDatePicker = true
-                                }
+                            modifier = Modifier.weight(1f)
                         )
 
                         // End date
-                        OutlinedTextField(
-                            value = endDate.format(dateFormatter),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("To", fontSize = 12.sp) },
-                            trailingIcon = {
-                                IconButton(onClick = {
-                                    datePreset = "Custom"
-                                    showEndDatePicker = true
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarMonth,
-                                        contentDescription = "Select End Date",
-                                        tint = GreenPrimary
-                                    )
-                                }
+                        PickerField(
+                            value = AppDates.format(endDate),
+                            label = "To",
+                            icon = Icons.Default.CalendarMonth,
+                            iconTint = GreenPrimary,
+                            description = "Select End Date",
+                            onClick = {
+                                datePreset = "Custom"
+                                showEndDatePicker = true
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    datePreset = "Custom"
-                                    showEndDatePicker = true
-                                }
+                            modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    if (!isRangeValid) {
+                        Text(text = "\"From\" must not be after \"To\"", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }
 
                     Spacer(modifier = Modifier.height(20.dp))
@@ -425,19 +394,11 @@ fun ExportReportDialog(
                             onClick = {
                                 isGenerating = true
                                 coroutineScope.launch {
-                                    val file = generateReportFile(
-                                        context = context,
-                                        userProfile = userProfile,
-                                        mealEntries = mealEntries,
-                                        weightLogs = weightLogs,
-                                        startDate = startDate,
-                                        endDate = endDate,
-                                        includeFood = includeFood,
-                                        includeExercise = includeExercise,
-                                        includeWeight = includeWeight,
-                                        includeNutrientsSummary = includeNutrientsSummary,
-                                        isPdf = selectedFormat == "PDF"
+                                    val options = ReportOptions(
+                                        startDate, endDate, includeFood, includeExercise, includeWeight, includeNutrientsSummary
                                     )
+                                    val report = ReportBuilder.build(userProfile, mealEntries, weightLogs, options)
+                                    val file = ReportExporter.export(context, report, pdf = selectedFormat == "PDF")
                                     isGenerating = false
 
                                     if (file != null) {
@@ -448,7 +409,7 @@ fun ExportReportDialog(
                                     }
                                 }
                             },
-                            enabled = !isGenerating && (includeFood || includeExercise || includeWeight || includeNutrientsSummary),
+                            enabled = !isGenerating && isRangeValid && (includeFood || includeExercise || includeWeight || includeNutrientsSummary),
                             colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1.5f)
@@ -477,58 +438,11 @@ fun ExportReportDialog(
         }
     )
 
-    // Start Date Picker Dialog
     if (showStartDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        )
-        DatePickerDialog(
-            onDismissRequest = { showStartDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        startDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-                    }
-                    showStartDatePicker = false
-                }) {
-                    Text("Select", color = GreenPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStartDatePicker = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        PastDatePickerDialog(startDate, onDismiss = { showStartDatePicker = false }) { startDate = it }
     }
-
-    // End Date Picker Dialog
     if (showEndDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = endDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        )
-        DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        endDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-                    }
-                    showEndDatePicker = false
-                }) {
-                    Text("Select", color = GreenPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        PastDatePickerDialog(endDate, onDismiss = { showEndDatePicker = false }) { endDate = it }
     }
 }
 
@@ -559,183 +473,6 @@ private fun ExportCheckboxRow(
     }
 }
 
-private suspend fun generateReportFile(
-    context: Context,
-    userProfile: UserProfile,
-    mealEntries: List<MealEntry>,
-    weightLogs: List<WeightLog>,
-    startDate: LocalDate,
-    endDate: LocalDate,
-    includeFood: Boolean,
-    includeExercise: Boolean,
-    includeWeight: Boolean,
-    includeNutrientsSummary: Boolean,
-    isPdf: Boolean
-): File? = withContext(Dispatchers.IO) {
-    try {
-        val exportsDir = File(context.cacheDir, "exports")
-        if (!exportsDir.exists()) exportsDir.mkdirs()
-
-        val filename = "TrackBite_Report_${startDate}_to_${endDate}.${if (isPdf) "pdf" else "csv"}"
-        val outputFile = File(exportsDir, filename)
-
-        if (isPdf) {
-            val pdfDocument = PdfDocument()
-            val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create() // A4 standard size
-            val page = pdfDocument.startPage(pageInfo)
-            val canvas: Canvas = page.canvas
-
-            val titlePaint = Paint().apply {
-                color = AndroidColor.parseColor("#128C7E")
-                textSize = 22f
-                isFakeBoldText = true
-            }
-
-            val subtitlePaint = Paint().apply {
-                color = AndroidColor.GRAY
-                textSize = 12f
-            }
-
-            val sectionPaint = Paint().apply {
-                color = AndroidColor.BLACK
-                textSize = 15f
-                isFakeBoldText = true
-            }
-
-            val textPaint = Paint().apply {
-                color = AndroidColor.DKGRAY
-                textSize = 11f
-            }
-
-            val linePaint = Paint().apply {
-                color = AndroidColor.LTGRAY
-                strokeWidth = 1f
-            }
-
-            var y = 50f
-
-            // Header
-            canvas.drawText("TrackBite Nutrition & Health Report", 40f, y, titlePaint)
-            y += 20f
-            canvas.drawText("Date Range: $startDate to $endDate  |  Generated for: User", 40f, y, subtitlePaint)
-            y += 15f
-            canvas.drawLine(40f, y, 555f, y, linePaint)
-            y += 25f
-
-            // Summary box
-            canvas.drawText("Profile Summary:", 40f, y, sectionPaint)
-            y += 18f
-            canvas.drawText("Daily Target: ${userProfile.targetCalories} kcal  |  Carbs: ${userProfile.targetCarbs}g  |  Protein: ${userProfile.targetProtein}g  |  Fat: ${userProfile.targetFat}g", 40f, y, textPaint)
-            y += 25f
-
-            val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
-
-            // Meals section
-            if (includeFood || includeExercise) {
-                canvas.drawText("Logged Entries (Meals & Workouts):", 40f, y, sectionPaint)
-                y += 18f
-
-                // Table Header
-                canvas.drawText("Date", 40f, y, sectionPaint.apply { textSize = 11f })
-                canvas.drawText("Name / Food", 120f, y, sectionPaint)
-                canvas.drawText("Calories", 320f, y, sectionPaint)
-                canvas.drawText("Carbs", 400f, y, sectionPaint)
-                canvas.drawText("Protein", 460f, y, sectionPaint)
-                canvas.drawText("Fat", 510f, y, sectionPaint)
-                y += 8f
-                canvas.drawLine(40f, y, 555f, y, linePaint)
-                y += 16f
-
-                val filteredMeals = mealEntries.filter { meal ->
-                    try {
-                        val parsedDate = LocalDate.parse(meal.date, dateFormatter)
-                        !parsedDate.isBefore(startDate) && !parsedDate.isAfter(endDate)
-                    } catch (e: Exception) {
-                        true
-                    }
-                }
-
-                if (filteredMeals.isEmpty()) {
-                    canvas.drawText("No entries recorded for this date range.", 40f, y, textPaint)
-                    y += 20f
-                } else {
-                    filteredMeals.take(20).forEach { meal ->
-                        if (y > 780f) return@forEach // Basic safety limit for page 1
-                        canvas.drawText(meal.date, 40f, y, textPaint)
-                        canvas.drawText(meal.originalPrompt.take(22), 120f, y, textPaint)
-                        canvas.drawText("${meal.totalCalories} kcal", 320f, y, textPaint)
-                        canvas.drawText("${meal.totalCarbs}g", 400f, y, textPaint)
-                        canvas.drawText("${meal.totalProtein}g", 460f, y, textPaint)
-                        canvas.drawText("${meal.totalFat}g", 510f, y, textPaint)
-                        y += 16f
-                    }
-                }
-                y += 20f
-            }
-
-            // Weight Logs section
-            if (includeWeight) {
-                canvas.drawText("Weight Logs:", 40f, y, sectionPaint.apply { textSize = 15f })
-                y += 18f
-
-                val filteredWeights = weightLogs.filter { log ->
-                    try {
-                        val parsedDate = LocalDate.parse(log.dateString, dateFormatter)
-                        !parsedDate.isBefore(startDate) && !parsedDate.isAfter(endDate)
-                    } catch (e: Exception) {
-                        true
-                    }
-                }
-
-                if (filteredWeights.isEmpty()) {
-                    canvas.drawText("No weight records in this date range.", 40f, y, textPaint)
-                    y += 20f
-                } else {
-                    filteredWeights.take(10).forEach { log ->
-                        canvas.drawText("${log.dateString}: ${log.weightKg} kg", 40f, y, textPaint)
-                        y += 16f
-                    }
-                }
-            }
-
-            // Footer
-            canvas.drawLine(40f, 800f, 555f, 800f, linePaint)
-            canvas.drawText("TrackBite Smart Nutrition Assistant - Report generated on ${LocalDate.now()}", 40f, 818f, subtitlePaint)
-
-            pdfDocument.finishPage(page)
-
-            FileOutputStream(outputFile).use { out ->
-                pdfDocument.writeTo(out)
-            }
-            pdfDocument.close()
-            outputFile
-        } else {
-            // CSV Export
-            FileOutputStream(outputFile).use { out ->
-                val writer = out.bufferedWriter()
-                writer.write("Type,Date,Name,Calories,Carbs(g),Protein(g),Fat(g)\n")
-
-                if (includeFood || includeExercise) {
-                    mealEntries.forEach { meal ->
-                        writer.write("Meal,${meal.date},\"${meal.originalPrompt}\",${meal.totalCalories},${meal.totalCarbs},${meal.totalProtein},${meal.totalFat}\n")
-                    }
-                }
-
-                if (includeWeight) {
-                    weightLogs.forEach { log ->
-                        writer.write("Weight,${log.dateString},Weight Record,${log.weightKg},,, \n")
-                    }
-                }
-                writer.flush()
-            }
-            outputFile
-        }
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
-    }
-}
-
 private fun shareOrOpenFile(context: Context, file: File, format: String) {
     try {
         val uri: Uri = FileProvider.getUriForFile(
@@ -754,6 +491,6 @@ private fun shareOrOpenFile(context: Context, file: File, format: String) {
 
         context.startActivity(Intent.createChooser(intent, "Share TrackBite Report"))
     } catch (e: Exception) {
-        Toast.makeText(context, "Exported file saved to: ${file.name}", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "The report could not be shared.", Toast.LENGTH_LONG).show()
     }
 }

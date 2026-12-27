@@ -1,10 +1,9 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.example.util.AppDates
+import com.example.domain.NutritionCalculator
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,44 +41,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MealEntry
 import com.example.data.model.UserProfile
-import com.example.ui.theme.CardBorder
 import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-data class DailySummaryData(
-    val foodCals: Int,
-    val exerciseCals: Int,
-    val remaining: Int,
-    val carbs: Int,
-    val protein: Int,
-    val fat: Int,
-    val hasEntries: Boolean
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeeklySummaryScreen(
     userProfile: UserProfile,
     mealEntries: List<MealEntry> = emptyList(),
+    today: LocalDate,
     onBackClick: () -> Unit,
     onExportClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    var selectedTabItem by remember { mutableIntStateOf(0) }
+    var selectedTabItem by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
         "This week",
         "Last week",
@@ -95,51 +80,18 @@ fun WeeklySummaryScreen(
     val buttonBlue = GreenPrimary
     val successGreen = GreenPrimary
 
-    // Calculate start and end dates for selected tab week
-    val today = LocalDate.now()
-    val currentMonday = today.with(DayOfWeek.MONDAY)
-    val selectedMonday = currentMonday.minusWeeks(selectedTabItem.toLong())
-    val selectedSunday = selectedMonday.plusDays(6)
-
-    val dateRangeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH)
-    val dateRangeText = "${selectedMonday.format(dateRangeFormatter)} - ${selectedSunday.format(dateRangeFormatter)}"
-
-    val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
-
-    val daysOfWeek = (0..6).map { dayIndex ->
-        val date = selectedMonday.plusDays(dayIndex.toLong())
-        val dateString = date.format(dateFormatter)
-        val dayMeals = mealEntries.filter { it.date == dateString }
-        val foodCals = dayMeals.filter { it.totalCalories > 0 }.sumOf { it.totalCalories }
-        val exerciseCals = dayMeals.filter { it.totalCalories < 0 }.sumOf { Math.abs(it.totalCalories) }
-        val totalCarbs = dayMeals.filter { it.totalCalories > 0 }.sumOf { it.totalCarbs }
-        val totalProtein = dayMeals.filter { it.totalCalories > 0 }.sumOf { it.totalProtein }
-        val totalFat = dayMeals.filter { it.totalCalories > 0 }.sumOf { it.totalFat }
-        val remaining = userProfile.targetCalories - (foodCals - exerciseCals)
-
-        Triple(
-            date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)),
-            date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)),
-            DailySummaryData(
-                foodCals = foodCals,
-                exerciseCals = exerciseCals,
-                remaining = remaining,
-                carbs = totalCarbs,
-                protein = totalProtein,
-                fat = totalFat,
-                hasEntries = dayMeals.isNotEmpty()
-            )
-        )
+    val thisWeek = AppDates.weekStart(today, AppDates.firstDay(userProfile.firstDayOfWeek))
+    val start = thisWeek.minusWeeks(selectedTabItem.toLong())
+    val week = remember(mealEntries, start, userProfile.targetCalories) {
+        NutritionCalculator.week(mealEntries, start, userProfile.targetCalories)
     }
 
-    val totalFood = daysOfWeek.sumOf { it.third.foodCals }
-    val totalExercise = daysOfWeek.sumOf { it.third.exerciseCals }
-    val totalRemaining = daysOfWeek.sumOf { it.third.remaining }
-    val totalCarbs = daysOfWeek.sumOf { it.third.carbs }
-    val totalProtein = daysOfWeek.sumOf { it.third.protein }
-    val totalFat = daysOfWeek.sumOf { it.third.fat }
-    val daysTracked = daysOfWeek.count { it.third.hasEntries }
-    val budgetDifference = (userProfile.targetCalories * 7) - (totalFood - totalExercise)
+    val dateRangeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH)
+    val dateRangeText = "${week.start.format(dateRangeFormatter)} - ${week.end.format(dateRangeFormatter)}"
+    val dayFormatter = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+    val dateFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+    val daysOfWeek = week.days.map { (date, totals) -> Triple(date.format(dayFormatter), date.format(dateFormatter), totals) }
+    val budgetDifference = week.underBudget
 
     Scaffold(
         topBar = {
@@ -246,7 +198,7 @@ fun WeeklySummaryScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = if (budgetDifference >= 0) "$budgetDifference calories under budget this week" else "${-budgetDifference} calories over budget this week",
+                            text = if (week.daysTracked == 0) "No entries this week" else if (budgetDifference >= 0) "$budgetDifference calories under budget this week" else "${-budgetDifference} calories over budget this week",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (budgetDifference >= 0) successGreen else Color(0xFFE53935)
@@ -255,7 +207,7 @@ fun WeeklySummaryScreen(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = "$daysTracked out of 7 days tracked this week",
+                            text = "${week.daysTracked} out of 7 days tracked this week",
                             fontSize = 14.sp,
                             color = TextMuted
                         )
@@ -311,21 +263,21 @@ fun WeeklySummaryScreen(
                                     Text(text = dateStr, fontSize = 14.sp, color = TextSecondary)
                                 }
                                 Text(
-                                    text = if (summary.hasEntries) "${summary.foodCals}" else "-",
+                                    text = if (summary.hasEntries) "${summary.food}" else "-",
                                     fontSize = 14.sp,
                                     color = TextPrimary,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = if (summary.hasEntries && summary.exerciseCals > 0) "${summary.exerciseCals}" else "-",
+                                    text = if (summary.hasEntries && summary.exercise > 0) "${summary.exercise}" else "-",
                                     fontSize = 14.sp,
                                     color = TextPrimary,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = if (summary.hasEntries) "${summary.remaining}" else "-",
+                                    text = if (summary.hasEntries) "${summary.remaining(userProfile.targetCalories)}" else "-",
                                     fontSize = 14.sp,
                                     color = TextPrimary,
                                     textAlign = TextAlign.End,
@@ -343,16 +295,16 @@ fun WeeklySummaryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(text = "Total", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.weight(1.3f))
-                            Text(text = "$totalFood", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                            Text(text = "$totalExercise", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                            Text(text = "$totalRemaining", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(text = "${week.food}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(text = "${week.exercise}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(text = "$budgetDifference", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                         }
 
                         HorizontalDivider(color = Color(0xFFF0F0F0))
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "* Based on a daily goal of ${userProfile.targetCalories} calories",
+                            text = "* Based on a daily goal of ${userProfile.targetCalories} calories. Days without entries are not counted.",
                             fontSize = 12.sp,
                             color = TextMuted
                         )
@@ -440,9 +392,9 @@ fun WeeklySummaryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(text = "Total", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.weight(1.3f))
-                            Text(text = "${totalCarbs}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                            Text(text = "${totalProtein}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                            Text(text = "${totalFat}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(text = "${week.carbs}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(text = "${week.protein}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(text = "${week.fat}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                         }
                     }
                 }

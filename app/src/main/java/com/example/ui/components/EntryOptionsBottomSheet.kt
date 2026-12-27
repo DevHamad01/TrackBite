@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +42,7 @@ fun EntryOptionsBottomSheet(
     onEditEntry: (MealEntry) -> Unit,
     onAdjustMacros: (MealEntry) -> Unit,
     onChangeDateTime: (MealEntry) -> Unit,
-    onAddToSaved: (MealEntry) -> Unit,
+    onToggleSaved: () -> Unit,
     onDeleteEntry: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState()
 ) {
@@ -86,9 +87,9 @@ fun EntryOptionsBottomSheet(
 
             // 🔖 Add to Saved Entries
             OptionRow(
-                icon = Icons.Default.BookmarkBorder,
-                title = "Add to Saved Entries",
-                onClick = { onAddToSaved(entry) }
+                icon = if (entry.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                title = if (entry.isSaved) "Remove from Saved Entries" else "Add to Saved Entries",
+                onClick = { onToggleSaved() }
             )
 
             HorizontalDivider(color = CardBorder, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 12.dp))

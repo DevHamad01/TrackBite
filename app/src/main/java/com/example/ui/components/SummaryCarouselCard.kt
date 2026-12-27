@@ -25,12 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.viewmodel.SummaryMetrics
-import com.example.ui.theme.CalorieOrange
-import com.example.ui.theme.CarbsBlue
 import com.example.ui.theme.CardBorder
-import com.example.ui.theme.FatGreen
 import com.example.ui.theme.GreenPrimary
-import com.example.ui.theme.ProteinPurple
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary

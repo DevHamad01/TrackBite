@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import com.example.util.Limits
+import com.example.ui.components.PickerField
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -39,7 +43,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MealEntry
-import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 
@@ -47,17 +50,22 @@ import com.example.ui.theme.TextPrimary
 @Composable
 fun AdjustMacrosScreen(
     mealEntry: MealEntry,
-    onSave: (entry: MealEntry, isFood: Boolean, calories: Int, carbs: Int, protein: Int, fat: Int) -> Unit,
+    onSave: (entry: MealEntry, calories: Int, carbs: Int, protein: Int, fat: Int) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var entryType by remember { mutableStateOf(if (mealEntry.totalCalories < 0) "Exercise" else "Food") }
+    var entryType by rememberSaveable { mutableStateOf(if (mealEntry.totalCalories < 0) "Exercise" else "Food") }
     var isDropdownExpanded by remember { mutableStateOf(false) }
 
-    var caloriesText by remember { mutableStateOf(Math.abs(mealEntry.totalCalories).toString()) }
-    var carbsText by remember { mutableStateOf(mealEntry.totalCarbs.toString()) }
-    var proteinText by remember { mutableStateOf(mealEntry.totalProtein.toString()) }
-    var fatText by remember { mutableStateOf(mealEntry.totalFat.toString()) }
+    var caloriesText by rememberSaveable { mutableStateOf(Math.abs(mealEntry.totalCalories).toString()) }
+    var carbsText by rememberSaveable { mutableStateOf(mealEntry.totalCarbs.toString()) }
+    var proteinText by rememberSaveable { mutableStateOf(mealEntry.totalProtein.toString()) }
+    var fatText by rememberSaveable { mutableStateOf(mealEntry.totalFat.toString()) }
+
+    val calories = Limits.parseCalories(caloriesText)
+    val carbs = Limits.parseMacro(carbsText)
+    val protein = Limits.parseMacro(proteinText)
+    val fat = Limits.parseMacro(fatText)
 
     Scaffold(
         topBar = {
@@ -90,6 +98,8 @@ fun AdjustMacrosScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             // Entry Type Dropdown
@@ -101,26 +111,13 @@ fun AdjustMacrosScreen(
             )
 
             Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                PickerField(
                     value = entryType,
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = "Select type",
-                            tint = TextPrimary
-                        )
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { isDropdownExpanded = true }
+                    icon = Icons.Default.ArrowDropDown,
+                    description = "Select type",
+                    onClick = { isDropdownExpanded = true },
+                    showBorder = false,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 DropdownMenu(
@@ -151,6 +148,8 @@ fun AdjustMacrosScreen(
                 value = caloriesText,
                 onValueChange = { caloriesText = it },
                 label = { Text("Calories") },
+                isError = calories == null,
+                supportingText = if (calories != null) null else ({ Text("Enter a whole number from 0 to ${Limits.MAX_CALORIES}") }),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -163,6 +162,8 @@ fun AdjustMacrosScreen(
                 value = carbsText,
                 onValueChange = { carbsText = it },
                 label = { Text("Carbohydrates") },
+                isError = carbs == null,
+                supportingText = if (carbs != null) null else ({ Text("Enter a whole number from 0 to ${Limits.MAX_MACRO_GRAMS}") }),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -175,6 +176,8 @@ fun AdjustMacrosScreen(
                 value = proteinText,
                 onValueChange = { proteinText = it },
                 label = { Text("Protein") },
+                isError = protein == null,
+                supportingText = if (protein != null) null else ({ Text("Enter a whole number from 0 to ${Limits.MAX_MACRO_GRAMS}") }),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -187,6 +190,8 @@ fun AdjustMacrosScreen(
                 value = fatText,
                 onValueChange = { fatText = it },
                 label = { Text("Fat") },
+                isError = fat == null,
+                supportingText = if (fat != null) null else ({ Text("Enter a whole number from 0 to ${Limits.MAX_MACRO_GRAMS}") }),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -196,15 +201,10 @@ fun AdjustMacrosScreen(
 
             // Submit Button
             Button(
+                enabled = listOf(calories, carbs, protein, fat).all { it != null },
                 onClick = {
-                    val calsVal = caloriesText.toIntOrNull() ?: 0
-                    val isFood = entryType == "Food"
-                    val finalCals = if (isFood) calsVal else -calsVal
-                    val carbsVal = carbsText.toIntOrNull() ?: 0
-                    val proteinVal = proteinText.toIntOrNull() ?: 0
-                    val fatVal = fatText.toIntOrNull() ?: 0
-
-                    onSave(mealEntry, isFood, finalCals, carbsVal, proteinVal, fatVal)
+                    val signed = if (entryType == "Food") calories!! else -calories!!
+                    onSave(mealEntry, signed, carbs!!, protein!!, fat!!)
                     onBackClick()
                 },
                 shape = RoundedCornerShape(24.dp),

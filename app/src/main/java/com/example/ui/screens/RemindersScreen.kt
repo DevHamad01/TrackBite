@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.data.model.UserProfile
+import com.example.reminders.Reminder
+import com.example.util.AppDates
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,10 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,15 +38,11 @@ import com.example.ui.theme.TextPrimary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemindersScreen(
+    userProfile: UserProfile,
+    onReminderChange: (Reminder, Boolean) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val buttonBlue = GreenPrimary
-
-    var morningChecked by remember { mutableStateOf(false) }
-    var afternoonChecked by remember { mutableStateOf(false) }
-    var eveningChecked by remember { mutableStateOf(false) }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -82,29 +77,18 @@ fun RemindersScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // Morning
-            ReminderItemRow(
-                title = "Morning",
-                time = "09:00",
-                isChecked = morningChecked,
-                onCheckedChange = { morningChecked = it }
-            )
-
-            // Afternoon
-            ReminderItemRow(
-                title = "Afternoon",
-                time = "13:00",
-                isChecked = afternoonChecked,
-                onCheckedChange = { afternoonChecked = it }
-            )
-
-            // Evening
-            ReminderItemRow(
-                title = "Evening",
-                time = "19:00",
-                isChecked = eveningChecked,
-                onCheckedChange = { eveningChecked = it }
-            )
+            listOf(
+                "Morning" to Reminder.MORNING,
+                "Afternoon" to Reminder.AFTERNOON,
+                "Evening" to Reminder.EVENING
+            ).forEach { (title, reminder) ->
+                ReminderItemRow(
+                    title = title,
+                    time = AppDates.formatTime(reminder.time),
+                    isChecked = reminder.isEnabled(userProfile),
+                    onCheckedChange = { onReminderChange(reminder, it) }
+                )
+            }
         }
     }
 }

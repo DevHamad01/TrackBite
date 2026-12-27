@@ -1,9 +1,15 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.MaterialTheme
+import com.example.domain.GoalCalculator
+import com.example.domain.WeightGoal
+import com.example.util.Units
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,21 +17,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,8 +36,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -46,17 +43,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CardBorder
 import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -66,40 +59,42 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DailyGoalCalculatorScreen(
+    weightUnit: String,
+    initialWeightKg: Float?,
+    initialTargetKg: Float,
     onBackClick: () -> Unit,
-    onFinish: (targetCalories: Int) -> Unit,
+    onFinish: (targetCalories: Int, targetWeightKg: Float?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var step by remember { mutableIntStateOf(1) }
+    var step by rememberSaveable { mutableIntStateOf(1) }
 
     // User responses
-    var selectedGoal by remember { mutableStateOf("Gain Weight") } // Lose Weight, Maintain Weight, Gain Weight
-    var currentWeightKg by remember { mutableFloatStateOf(50f) }
-    var targetWeightKg by remember { mutableFloatStateOf(75f) }
-    var selectedGender by remember { mutableStateOf("Male") } // Male, Female
-    var heightFeet by remember { mutableIntStateOf(5) }
-    var heightInches by remember { mutableIntStateOf(8) }
-    var ageYears by remember { mutableIntStateOf(22) }
-    var weeklyRateKg by remember { mutableFloatStateOf(0.5f) } // 0.25, 0.5, 1.0
+    var selectedGoal by rememberSaveable { mutableStateOf("Gain Weight") } // Lose Weight, Maintain Weight, Gain Weight
+    var currentWeightKg by rememberSaveable { mutableFloatStateOf((initialWeightKg ?: 70f).coerceIn(MIN_KG, MAX_KG)) }
+    var targetWeightKg by rememberSaveable { mutableFloatStateOf(initialTargetKg.coerceIn(MIN_KG, MAX_KG)) }
+    var selectedGender by rememberSaveable { mutableStateOf("Male") } // Male, Female
+    var heightFeet by rememberSaveable { mutableIntStateOf(5) }
+    var heightInches by rememberSaveable { mutableIntStateOf(8) }
+    var ageYears by rememberSaveable { mutableIntStateOf(22) }
+    var weeklyRateKg by rememberSaveable { mutableFloatStateOf(0.5f) } // 0.25, 0.5, 1.0
 
     val totalSteps = 8
     val progress = step.toFloat() / totalSteps.toFloat()
 
-    // Calculate BMR & TDEE based on Harris-Benedict formula
-    val heightCm = (heightFeet * 30.48f) + (heightInches * 2.54f)
-    val bmr = if (selectedGender == "Male") {
-        (10 * currentWeightKg) + (6.25f * heightCm) - (5 * ageYears) + 5
-    } else {
-        (10 * currentWeightKg) + (6.25f * heightCm) - (5 * ageYears) - 161
+    val heightCm = GoalCalculator.heightCm(heightFeet, heightInches)
+    val goal = WeightGoal.entries.first { it.label == selectedGoal }
+    val calculatedCalories = GoalCalculator.dailyCalories(
+        goal, currentWeightKg, heightCm, ageYears, selectedGender == "Male", weeklyRateKg
+    )
+    val isTargetValid = GoalCalculator.isTargetValid(goal, currentWeightKg, targetWeightKg)
+
+    // Keeping the same weight needs neither a target (step 5) nor a pace (step 7).
+    fun move(direction: Int) {
+        step += direction
+        if (goal == WeightGoal.MAINTAIN && (step == 5 || step == 7)) step += direction
     }
 
-    val tdee = bmr * 1.375f // Lightly active
-    val rateCalorieDelta = weeklyRateKg * 1000f
-    val calculatedCalories = when (selectedGoal) {
-        "Lose Weight" -> (tdee - rateCalorieDelta).roundToInt().coerceAtLeast(1200)
-        "Gain Weight" -> (tdee + rateCalorieDelta).roundToInt().coerceAtLeast(1800)
-        else -> tdee.roundToInt()
-    }
+    BackHandler(enabled = step > 1) { move(-1) }
 
     val buttonBlue = GreenPrimary
 
@@ -111,7 +106,7 @@ fun DailyGoalCalculatorScreen(
                     navigationIcon = {
                         IconButton(onClick = {
                             if (step > 1) {
-                                step--
+                                move(-1)
                             } else {
                                 onBackClick()
                             }
@@ -184,7 +179,7 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { step = 2 },
+                        onClick = { move(1) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -211,14 +206,14 @@ fun DailyGoalCalculatorScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "${currentWeightKg.roundToInt()}",
+                            text = "${Units.fromKg(currentWeightKg, weightUnit).roundToInt()}",
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Medium,
                             color = TextPrimary
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = "kg",
+                            text = Units.weightLabel(weightUnit),
                             fontSize = 18.sp,
                             color = TextMuted
                         )
@@ -227,9 +222,9 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Slider(
-                        value = currentWeightKg,
-                        onValueChange = { currentWeightKg = it },
-                        valueRange = 30f..150f,
+                        value = Units.fromKg(currentWeightKg, weightUnit),
+                            onValueChange = { currentWeightKg = Units.toKg(it.roundToInt().toFloat(), weightUnit) },
+                            valueRange = Units.fromKg(MIN_KG, weightUnit)..Units.fromKg(MAX_KG, weightUnit),
                         colors = SliderDefaults.colors(
                             thumbColor = buttonBlue,
                             activeTrackColor = buttonBlue,
@@ -241,7 +236,7 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { step = 3 },
+                        onClick = { move(1) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -253,71 +248,7 @@ fun DailyGoalCalculatorScreen(
                 }
 
                 3 -> {
-                    // Step 3: What is your target weight?
-                    Text(
-                        text = "What is your target weight?",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(top = 24.dp)
-                    )
-
-                    Text(
-                        text = "Recommended range: 61-74 kg",
-                        fontSize = 14.sp,
-                        color = TextMuted,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 32.dp)
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "${targetWeightKg.roundToInt()}",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "kg",
-                            fontSize = 18.sp,
-                            color = TextMuted
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Slider(
-                        value = targetWeightKg,
-                        onValueChange = { targetWeightKg = it },
-                        valueRange = 30f..150f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = buttonBlue,
-                            activeTrackColor = buttonBlue,
-                            inactiveTrackColor = Color(0xFFE3EBF3)
-                        ),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    Button(
-                        onClick = { step = 4 },
-                        shape = RoundedCornerShape(24.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        Text(text = "Next", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    }
-                }
-
-                4 -> {
-                    // Step 4: What's your gender?
+                    // Step 3: What's your gender?
                     Text(
                         text = "What's your gender?",
                         fontSize = 24.sp,
@@ -355,7 +286,7 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { step = 5 },
+                        onClick = { move(1) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -366,8 +297,8 @@ fun DailyGoalCalculatorScreen(
                     }
                 }
 
-                5 -> {
-                    // Step 5: How tall are you?
+                4 -> {
+                    // Step 4: How tall are you?
                     Text(
                         text = "How tall are you?",
                         fontSize = 24.sp,
@@ -428,7 +359,85 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { step = 6 },
+                        onClick = { move(1) },
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text(text = "Next", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                }
+
+                5 -> {
+                    // Step 5: What is your target weight?
+                    Text(
+                        text = "What is your target weight?",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(top = 24.dp)
+                    )
+
+                    Text(
+                        text = GoalCalculator.healthyWeightKg(heightCm).let {
+                            "Recommended range: ${Units.fromKg(it.start, weightUnit).roundToInt()}-" +
+                                "${Units.fromKg(it.endInclusive, weightUnit).roundToInt()} ${Units.weightLabel(weightUnit)}"
+                        },
+                        fontSize = 14.sp,
+                        color = TextMuted,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 32.dp)
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${Units.fromKg(targetWeightKg, weightUnit).roundToInt()}",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = Units.weightLabel(weightUnit),
+                            fontSize = 18.sp,
+                            color = TextMuted
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Slider(
+                        value = Units.fromKg(targetWeightKg, weightUnit),
+                            onValueChange = { targetWeightKg = Units.toKg(it.roundToInt().toFloat(), weightUnit) },
+                            valueRange = Units.fromKg(MIN_KG, weightUnit)..Units.fromKg(MAX_KG, weightUnit),
+                        colors = SliderDefaults.colors(
+                            thumbColor = buttonBlue,
+                            activeTrackColor = buttonBlue,
+                            inactiveTrackColor = Color(0xFFE3EBF3)
+                        ),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    if (!isTargetValid) {
+                        Text(
+                            text = if (goal == WeightGoal.LOSE) "To lose weight, choose a target below your current weight."
+                            else "To gain weight, choose a target above your current weight.",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                    }
+
+                    Button(
+                        enabled = isTargetValid,
+                        onClick = { move(1) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -485,7 +494,7 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { step = 7 },
+                        onClick = { move(1) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -514,9 +523,9 @@ fun DailyGoalCalculatorScreen(
 
                     val actionType = if (selectedGoal == "Lose Weight") "Loss" else "Gain"
                     val rates = listOf(
-                        Triple(0.25f, "Mild Weight $actionType (0.25 kg/week)", formatGoalDate(currentWeightKg, targetWeightKg, 0.25f)),
-                        Triple(0.5f, "Weight $actionType (0.5 kg/week)", formatGoalDate(currentWeightKg, targetWeightKg, 0.5f)),
-                        Triple(1.0f, "Fast Weight $actionType (1 kg/week)", formatGoalDate(currentWeightKg, targetWeightKg, 1.0f))
+                        Triple(0.25f, "Mild Weight $actionType (0.25 kg/week)", goalDateText(currentWeightKg, targetWeightKg, 0.25f)),
+                        Triple(0.5f, "Weight $actionType (0.5 kg/week)", goalDateText(currentWeightKg, targetWeightKg, 0.5f)),
+                        Triple(1.0f, "Fast Weight $actionType (1 kg/week)", goalDateText(currentWeightKg, targetWeightKg, 1.0f))
                     )
 
                     rates.forEach { (rateValue, label, dateStr) ->
@@ -556,7 +565,7 @@ fun DailyGoalCalculatorScreen(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { step = 8 },
+                        onClick = { move(1) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -591,7 +600,8 @@ fun DailyGoalCalculatorScreen(
                     }
 
                     Text(
-                        text = "This is the number of calories you would need to consume to $actionText",
+                        text = "This is the number of calories you would need to consume to $actionText" +
+                            if (calculatedCalories == GoalCalculator.MIN_CALORIES) ". It is the lowest goal suggested here, so your pace may be slower." else "",
                         fontSize = 15.sp,
                         color = TextSecondary,
                         lineHeight = 22.sp
@@ -610,80 +620,10 @@ fun DailyGoalCalculatorScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Text(
-                        text = "You're in good hands. Over 1 million people use TrackBite to reach their goals.",
-                        fontSize = 14.sp,
-                        color = TextMuted,
-                        lineHeight = 20.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Social Proof Card
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF7F9FB)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 16.dp, horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFFB800),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "4.8",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
-                                    )
-                                }
-                                Text(
-                                    text = "100K+ reviews",
-                                    fontSize = 12.sp,
-                                    color = TextMuted,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .width(1.dp)
-                                    .background(Color(0xFFE3EBF3))
-                            )
-
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "1M+",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = "downloads",
-                                    fontSize = 12.sp,
-                                    color = TextMuted,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
                     Spacer(modifier = Modifier.weight(1f))
 
                     Button(
-                        onClick = { onFinish(calculatedCalories) },
+                        onClick = { onFinish(calculatedCalories, targetWeightKg.takeIf { goal != WeightGoal.MAINTAIN }) },
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = buttonBlue),
                         modifier = Modifier
@@ -698,10 +638,9 @@ fun DailyGoalCalculatorScreen(
     }
 }
 
-private fun formatGoalDate(currentKg: Float, targetKg: Float, rateKgPerWeek: Float): String {
-    val diff = kotlin.math.abs(targetKg - currentKg)
-    val weeksNeeded = if (rateKgPerWeek > 0f) (diff / rateKgPerWeek).toLong() else 0L
-    val targetDate = java.time.LocalDate.now().plusWeeks(weeksNeeded)
-    val formatter = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
-    return targetDate.format(formatter)
-}
+private const val MIN_KG = 30f
+private const val MAX_KG = 200f
+
+private fun goalDateText(currentKg: Float, targetKg: Float, kgPerWeek: Float): String =
+    GoalCalculator.goalDate(LocalDate.now(), currentKg, targetKg, kgPerWeek)
+        .format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))

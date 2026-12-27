@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS `meal_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `originalPrompt` TEXT NOT NULL, `formattedTime` TEXT NOT NULL, `itemsJson` TEXT NOT NULL, `totalCalories` INTEGER NOT NULL, `totalCarbs` INTEGER NOT NULL, `totalProtein` INTEGER NOT NULL, `totalFat` INTEGER NOT NULL, `isSaved` INTEGER NOT NULL, `isConfirmed` INTEGER NOT NULL, `imagePath` TEXT, `isAnalyzing` INTEGER NOT NULL)
+CREATE TABLE IF NOT EXISTS `water_logs` (`date` TEXT NOT NULL, `cups` INTEGER NOT NULL, `targetCups` INTEGER NOT NULL, PRIMARY KEY(`date`))
+CREATE TABLE IF NOT EXISTS `user_profile` (`id` INTEGER NOT NULL, `targetCalories` INTEGER NOT NULL, `targetCarbs` INTEGER NOT NULL, `targetProtein` INTEGER NOT NULL, `targetFat` INTEGER NOT NULL, `targetWeightKg` REAL NOT NULL, `streakCount` INTEGER NOT NULL, `freeEntriesRemaining` INTEGER NOT NULL, `isPremium` INTEGER NOT NULL, PRIMARY KEY(`id`))
+CREATE TABLE IF NOT EXISTS `saved_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `promptText` TEXT NOT NULL, `isFavorite` INTEGER NOT NULL, `isRecent` INTEGER NOT NULL, `timestamp` INTEGER NOT NULL)
+CREATE TABLE IF NOT EXISTS `weight_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `weightKg` REAL NOT NULL, `dateString` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)
+CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)
+INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b6b2b5d74952333fe6ac58b32b0828ac')

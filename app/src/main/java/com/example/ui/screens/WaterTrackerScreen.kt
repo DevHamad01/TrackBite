@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import com.example.util.Units
+import com.example.util.Limits
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,13 +48,16 @@ import com.example.ui.theme.TextPrimary
 @Composable
 fun WaterTrackerScreen(
     isEnabled: Boolean,
-    waterGoalCups: String,
+    waterGoalCups: Int,
+    liquidUnit: String,
     onEnabledChange: (Boolean) -> Unit,
-    onGoalCupsChange: (String) -> Unit,
+    onGoalCupsChange: (Int) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val buttonBlue = GreenPrimary
+    var goalText by rememberSaveable { mutableStateOf(waterGoalCups.toString()) }
+    val isGoalValid = goalText.toIntOrNull() in 1..Limits.MAX_WATER_CUPS
 
     Scaffold(
         topBar = {
@@ -109,11 +119,8 @@ fun WaterTrackerScreen(
             if (isEnabled) {
                 Spacer(modifier = Modifier.height(24.dp))
 
-                val cupsInt = waterGoalCups.toIntOrNull() ?: 8
-                val liters = String.format("%.1f", cupsInt * 0.25).removeSuffix(".0")
-
                 Text(
-                    text = "Water Goal (${liters}L)",
+                    text = "Water Goal (${Units.formatLiquid(waterGoalCups, liquidUnit)})",
                     fontSize = 14.sp,
                     color = TextMuted
                 )
@@ -126,10 +133,11 @@ fun WaterTrackerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicTextField(
-                        value = waterGoalCups,
+                        value = goalText,
                         onValueChange = { newValue ->
                             if (newValue.length <= 3 && newValue.all { it.isDigit() }) {
-                                onGoalCupsChange(newValue)
+                                goalText = newValue
+                                newValue.toIntOrNull()?.takeIf { it in 1..Limits.MAX_WATER_CUPS }?.let(onGoalCupsChange)
                             }
                         },
                         textStyle = TextStyle(
@@ -149,6 +157,14 @@ fun WaterTrackerScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = Color(0xFF808080), thickness = 1.dp)
+                if (!isGoalValid) {
+                    Text(
+                        text = "Not saved. Enter 1 to ${Limits.MAX_WATER_CUPS} cups",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
             }
         }
     }

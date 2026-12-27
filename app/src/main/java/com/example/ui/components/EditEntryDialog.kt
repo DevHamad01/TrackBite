@@ -1,10 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.util.Limits
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +44,13 @@ fun EditEntryDialog(
     var proteinText by remember { mutableStateOf(targetEntry.totalProtein.toString()) }
     var fatText by remember { mutableStateOf(targetEntry.totalFat.toString()) }
 
+    val calories = (if (targetEntry.totalCalories < 0) caloriesText.trim().removePrefix("-") else caloriesText)
+        .let(Limits::parseCalories)?.let { if (targetEntry.totalCalories < 0) -it else it }
+    val carbs = Limits.parseMacro(carbsText)
+    val protein = Limits.parseMacro(proteinText)
+    val fat = Limits.parseMacro(fatText)
+    val isValid = promptText.isNotBlank() && listOf(calories, carbs, protein, fat).all { it != null }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -51,11 +62,12 @@ fun EditEntryDialog(
             )
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = promptText,
                     onValueChange = { promptText = it },
                     label = { Text("Meal Prompt") },
+                    isError = promptText.isBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -63,6 +75,9 @@ fun EditEntryDialog(
                     value = caloriesText,
                     onValueChange = { caloriesText = it },
                     label = { Text("Total Calories (kcal)") },
+                    isError = calories == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -70,6 +85,9 @@ fun EditEntryDialog(
                     value = carbsText,
                     onValueChange = { carbsText = it },
                     label = { Text("Carbs (g)") },
+                    isError = carbs == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -77,6 +95,9 @@ fun EditEntryDialog(
                     value = proteinText,
                     onValueChange = { proteinText = it },
                     label = { Text("Protein (g)") },
+                    isError = protein == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -84,18 +105,18 @@ fun EditEntryDialog(
                     value = fatText,
                     onValueChange = { fatText = it },
                     label = { Text("Fat (g)") },
+                    isError = fat == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             Button(
+                enabled = isValid,
                 onClick = {
-                    val cals = caloriesText.toIntOrNull() ?: targetEntry.totalCalories
-                    val carbs = carbsText.toIntOrNull() ?: targetEntry.totalCarbs
-                    val protein = proteinText.toIntOrNull() ?: targetEntry.totalProtein
-                    val fat = fatText.toIntOrNull() ?: targetEntry.totalFat
-                    onSave(targetEntry, promptText, cals, carbs, protein, fat)
+                    onSave(targetEntry, promptText, calories!!, carbs!!, protein!!, fat!!)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary),
                 shape = RoundedCornerShape(12.dp)

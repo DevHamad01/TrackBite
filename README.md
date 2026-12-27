@@ -8,7 +8,7 @@
 
 - **Natural-Language Meal & Workout Logging**
   - Log meals or exercises directly from the bottom input bar (e.g., `"2 boiled eggs with toast"` or `"30 min run"`).
-  - Powered by **Gemini (`gemini-1.5-flash`)** via `GeminiAiService` when a `GEMINI_API_KEY` is configured, with automatic fallback to `SmartNutritionParser` for offline/instant parsing (including common everyday and South Asian meals, multi-item prompts, quantities, and exercise calorie deductions).
+  - Powered by **Gemini (`gemini-flash-latest`)** via `GeminiAiService` when a `GEMINI_API_KEY` is configured, with automatic fallback to `SmartNutritionParser` for offline estimates, which are labelled in the list (including common everyday and South Asian meals, multi-item prompts, quantities, and exercise calorie deductions).
 - **Daily Calorie & Macro Dashboard**
   - Interactive `SummaryCarouselCard` tracking target, consumed, exercise, and remaining calories alongside **Carbohydrates**, **Protein**, and **Fat** targets.
 - **Calendar & 7-Day Date Strip**
@@ -22,7 +22,7 @@
 - **PDF & CSV Report Export**
   - Generate and share A4 **PDF** nutrition reports (`PdfDocument`) or **CSV** spreadsheets for preset or custom date ranges via Android's `FileProvider`.
 - **Customizable Preferences**
-  - Configure liquid units, weight units, first day of the week, notification preferences, and reminders.
+  - Configure liquid units, weight units and first day of the week. Meal reminders and a weekly report arrive as notifications.
 
 ---
 
@@ -32,8 +32,7 @@
 - **UI Framework:** Jetpack Compose (BOM `2024.09.00`) & Material Design 3
 - **Architecture:** MVVM with `AndroidViewModel`, `StateFlow`, and Kotlin Coroutines/Flow
 - **Local Persistence:** Room Database (`2.7.0` with KSP `2.3.5`) — `trackbite_db`
-- **Networking & Serialization:** OkHttp (`4.10.0`), Retrofit (`2.12.0`), Moshi (`1.15.2`)
-- **Image Loading:** Coil Compose (`2.7.0`)
+- **Networking & Serialization:** OkHttp (`4.10.0`), Moshi (`1.15.2`)
 - **Secrets Management:** Secrets Gradle Plugin (`2.0.1`) reading `.env` / `.env.example`
 - **Testing:** JUnit 4, Robolectric (`4.16.1`), Roborazzi (`1.59.0`), Compose UI Test
 
@@ -73,7 +72,7 @@
 
 ### Prerequisites
 
-- **Android Studio** (Ladybug or newer recommended) with **JDK 11+**
+- **JDK 21** (Android Studio is not needed)
 - **Android SDK** (`compileSdk` 36, `minSdk` 24, `targetSdk` 36)
 - *(Optional)* A **Gemini API key** for cloud-based meal analysis
 
@@ -93,20 +92,15 @@
    ```
    > **Note:** `.env` is ignored by Git (`.gitignore`). If no valid `GEMINI_API_KEY` is provided, TrackBite automatically falls back to its built-in local `SmartNutritionParser` so meal logging continues to work offline.
 
-3. **Build & Run**
-   - Open the project in **Android Studio**, let Gradle sync, and run the `app` configuration on an emulator or physical Android device (API 24+).
-   - Or build from the command line using Gradle:
-     ```bash
-     gradle assembleDebug
-     ```
+3. **Build, test and install**
 
-### Running Tests
-
-Run local JVM unit and Robolectric tests with:
-
-```bash
-gradle :app:testDebugUnitTest
-```
+   The exact commands are in [CLAUDE.md](CLAUDE.md). In short:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ./gradlew :app:testDebugUnitTest
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+   Rebuild and reinstall after changing `.env`; the key is read when the app is built.
 
 ---
 
@@ -117,7 +111,7 @@ gradle :app:testDebugUnitTest
 - **Target / Compile SDK:** API 36
 - **Permissions Used:**
   - `INTERNET` — Used for Gemini API meal analysis requests.
-  - `RECORD_AUDIO` — Declared in `AndroidManifest.xml` for voice-input support.
+  - `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` — Used for reminders.
 
 ---
 

@@ -2,18 +2,18 @@ package com.example.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.SavedEntry
 import com.example.ui.theme.CardBorder
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -43,125 +42,99 @@ fun SavedEntriesBottomSheet(
     recentEntries: List<SavedEntry>,
     onDismiss: () -> Unit,
     onSelectEntryPrompt: (String) -> Unit,
+    onSetSaved: (prompt: String, saved: Boolean) -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState()
 ) {
     if (!isOpen) return
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+    val savedPrompts = savedEntries.map { it.promptText.lowercase() }.toSet()
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 36.dp)
         ) {
-            // Top Section: Saved Entries
-            Text(
-                text = "Saved Entries",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (savedEntries.isEmpty()) {
-                Text(
-                    text = "You do not have any saved entries",
-                    fontSize = 15.sp,
-                    color = TextSecondary
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    Text(
-                        text = "Tap ",
-                        fontSize = 15.sp,
-                        color = TextSecondary
-                    )
-                    Icon(
-                        imageVector = Icons.Default.BookmarkAdd,
-                        contentDescription = "Bookmark",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = " to save an entry",
-                        fontSize = 15.sp,
-                        color = TextSecondary
-                    )
-                }
-            } else {
-                savedEntries.forEach { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectEntryPrompt(entry.promptText) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = entry.promptText,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.BookmarkBorder,
-                            contentDescription = "Use Saved Entry",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
+            item {
+                SheetTitle("Saved Entries")
+                if (savedEntries.isEmpty()) NoSavedEntries()
+            }
+            items(savedEntries, key = { "saved-${it.id}" }) { entry ->
+                EntryRow(entry.promptText, isSaved = true, FontWeight.Medium, onSelectEntryPrompt, onSetSaved)
+            }
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                SheetTitle("Recent Entries")
+                if (recentEntries.isEmpty()) {
+                    Text(text = "Meals you log will appear here", fontSize = 15.sp, color = TextSecondary)
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Bottom Section: Recent Entries
-            Text(
-                text = "Recent Entries",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(recentEntries) { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectEntryPrompt(entry.promptText) }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = entry.promptText,
-                            fontSize = 16.sp,
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.BookmarkAdd,
-                            contentDescription = "Save to favorites",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
-                }
+            items(recentEntries, key = { "recent-${it.id}" }) { entry ->
+                val isSaved = entry.promptText.lowercase() in savedPrompts
+                EntryRow(entry.promptText, isSaved, FontWeight.Normal, onSelectEntryPrompt, onSetSaved)
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun SheetTitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextPrimary,
+        modifier = Modifier.padding(bottom = 12.dp)
+    )
+}
+
+@Composable
+private fun NoSavedEntries() {
+    Column {
+        Text(text = "You do not have any saved entries", fontSize = 15.sp, color = TextSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Text(text = "Tap ", fontSize = 15.sp, color = TextSecondary)
+            Icon(
+                imageVector = Icons.Default.BookmarkAdd,
+                contentDescription = "Bookmark",
+                tint = TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(text = " to save an entry", fontSize = 15.sp, color = TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(
+    prompt: String,
+    isSaved: Boolean,
+    weight: FontWeight,
+    onSelect: (String) -> Unit,
+    onSetSaved: (String, Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect(prompt) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = prompt,
+            fontSize = 16.sp,
+            fontWeight = weight,
+            color = TextPrimary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 10.dp)
+        )
+        IconButton(onClick = { onSetSaved(prompt, !isSaved) }) {
+            Icon(
+                imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkAdd,
+                contentDescription = if (isSaved) "Remove from saved entries" else "Save entry",
+                tint = TextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+    HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
 }
