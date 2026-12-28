@@ -236,7 +236,7 @@ fun ExportReportDialog(
                             label = "From",
                             icon = Icons.Default.CalendarMonth,
                             iconTint = GreenPrimary,
-                            textStyle = TextStyle(fontSize = 13.sp, color = TextPrimary), // the full date must fit narrow phones
+                            textStyle = TextStyle(fontSize = 12.sp, color = TextPrimary), // the full date must fit narrow phones
                             description = "Select Start Date",
                             onClick = {
                                 datePreset = "Custom"
@@ -251,7 +251,7 @@ fun ExportReportDialog(
                             label = "To",
                             icon = Icons.Default.CalendarMonth,
                             iconTint = GreenPrimary,
-                            textStyle = TextStyle(fontSize = 13.sp, color = TextPrimary), // the full date must fit narrow phones
+                            textStyle = TextStyle(fontSize = 12.sp, color = TextPrimary), // the full date must fit narrow phones
                             description = "Select End Date",
                             onClick = {
                                 datePreset = "Custom"
