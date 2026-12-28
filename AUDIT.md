@@ -24,7 +24,7 @@ Resume here if a session is interrupted. Status: `OPEN`, `FIXED` (code checked, 
 | 5 | All | Typed text is invisible when the phone is in dark mode | Dark theme colours on hardcoded white screens | Always use the light design | EMULATOR |
 | 6 | All | Crash risk on Android 7 (API 24/25) | `java.time` without desugaring, minSdk 24 | Core library desugaring | FIXED (no Android 7 device to try it on) |
 | 7 | All | Date pickers open on the wrong day east of UTC and return the wrong day west of it | Material pickers use UTC millis; code used the local zone | One UTC conversion helper | TESTED |
-| 8 | Dashboard | AI analysis never works | `gemini-1.5-flash` is no longer listed by Google; no key in the project | `gemini-flash-latest`; key from `.env` | BLOCKED: needs a Gemini API key. Code tested against a fake server only |
+| 8 | Dashboard | AI analysis never works | `gemini-1.5-flash` is no longer listed by Google; no key in the project | `gemini-4-hydrogen`, then `gemini-flash-lite-latest`; key from `.env` | TESTED (fake server; both models also answered the same request live) |
 | 9 | Dashboard | AI failures are hidden and replaced with made-up numbers | Every error silently falls back; missing fields default to 150 kcal | Strict response parsing; message; "Offline estimate" label on the entry | TESTED, EMULATOR |
 | 10 | Dashboard | Entry stuck on "Analysing.." if the app is killed | Nothing resumes it | Pending entries are finished on next start | TESTED |
 | 11 | Dashboard | "30 min run" = -4500 kcal, "200g rice" = 90,000 kcal | Offline parser treats every number as a count | Units, minutes, km, grams, decimals, fractions | TESTED, EMULATOR |

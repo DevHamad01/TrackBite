@@ -5,8 +5,10 @@ import com.example.data.model.ai.GeminiAiService
 import com.example.data.model.ai.MealAnalysis
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,7 +42,10 @@ class GeminiAiServiceTest {
     }
 
     private fun analyze(response: MockResponse, key: String = "test-key"): MealAnalysis {
-        server.enqueue(response)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = response
+            override fun peek() = response // decides whether the connection is cut
+        }
         return runBlocking { GeminiAiService(key, server.url("/").toString(), client).analyze("2 eggs") }
     }
 
@@ -81,6 +86,26 @@ class GeminiAiServiceTest {
             AnalysisIssue.KEY_REJECTED, analyze(MockResponse().setResponseCode(400).setBody("API_KEY_INVALID")).issue
         )
         assertEquals(AnalysisIssue.BAD_RESPONSE, analyze(MockResponse().setResponseCode(404)).issue)
+    }
+
+    @Test fun `a busy, retired or silent model is replaced by the second one`() {
+        listOf(
+            MockResponse().setResponseCode(503), MockResponse().setResponseCode(429),
+            MockResponse().setResponseCode(404), MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+        ).forEach { failure ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    if (GeminiAiService.MODELS[0] in request.path!!) failure else MockResponse().setBody(reply(good))
+            }
+            val analysis = runBlocking { GeminiAiService("k", server.url("/").toString(), client).analyze("2 eggs") }
+            assertNull(analysis.issue)
+            assertEquals(150, analysis.result.totalCalories)
+        }
+    }
+
+    @Test fun `a rejected key is not tried twice`() {
+        analyze(MockResponse().setResponseCode(403))
+        assertEquals(1, server.requestCount)
     }
 
     @Test fun `no connection and time outs fall back`() {
