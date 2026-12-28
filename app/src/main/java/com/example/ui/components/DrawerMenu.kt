@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Feedback
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Notifications
@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.UserProfile
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
@@ -45,19 +44,15 @@ import com.example.ui.theme.TextPrimary
 
 @Composable
 fun DrawerMenu(
-    userProfile: UserProfile,
     onCloseDrawer: () -> Unit,
-    onUpgradeClick: () -> Unit,
     onNavigateToDailyGoals: () -> Unit = {},
     onNavigateToWeeklySummary: () -> Unit = {},
     onNavigateToWeightTracker: () -> Unit = {},
     onNavigateToReminders: () -> Unit = {},
     onNavigateToAccount: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
-    onNavigateToStreak: () -> Unit = {},
     onNavigateToWaterTracker: () -> Unit = {},
     onFeedbackClick: () -> Unit = {},
-    onExportClick: () -> Unit = {},
     isLoggedIn: Boolean = true,
     onLogoutClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -192,7 +187,7 @@ fun DrawerMenu(
             Spacer(modifier = Modifier.weight(1f))
 
             Text(
-                text = "TrackBite v1.0.0",
+                text = "TrackBite v${BuildConfig.VERSION_NAME}",
                 fontSize = 12.sp,
                 color = TextMuted,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

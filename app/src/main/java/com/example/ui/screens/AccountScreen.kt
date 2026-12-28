@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import android.util.Patterns
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -49,14 +56,16 @@ import androidx.compose.material3.TextButton
 fun AccountScreen(
     userProfile: UserProfile,
     onBackClick: () -> Unit,
+    onSubmit: (fullName: String, email: String) -> Unit,
     onDeleteAccount: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val buttonBlue = GreenPrimary
     val buttonBg = Color(0xFFE8F5E9)
 
-    var fullName by remember { mutableStateOf("User") }
-    var email by remember { mutableStateOf("user@trackbite.com") }
+    var fullName by rememberSaveable { mutableStateOf(userProfile.fullName) }
+    var email by rememberSaveable { mutableStateOf(userProfile.email) }
+    val isEmailValid = email.isBlank() || Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     if (showDeleteDialog) {
@@ -128,6 +137,8 @@ fun AccountScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             // Full name
@@ -139,6 +150,8 @@ fun AccountScreen(
             OutlinedTextField(
                 value = fullName,
                 onValueChange = { fullName = it },
+                singleLine = true,
+                placeholder = { Text("Your name", color = TextMuted) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent
@@ -162,6 +175,11 @@ fun AccountScreen(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
+                singleLine = true,
+                placeholder = { Text("you@example.com", color = TextMuted) },
+                isError = !isEmailValid,
+                supportingText = if (isEmailValid) null else ({ Text("Enter a valid email address") }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent
@@ -178,7 +196,8 @@ fun AccountScreen(
 
             // Submit Button
             Button(
-                onClick = { onBackClick() },
+                onClick = { onSubmit(fullName.trim(), email.trim()) },
+                enabled = isEmailValid,
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = buttonBg,

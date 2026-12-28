@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.data.model.UserProfile
+import com.example.data.model.AnalysisSource
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
@@ -60,12 +61,12 @@ import androidx.compose.runtime.setValue
 @Composable
 fun MealCard(
     mealEntry: MealEntry,
-    onEditClick: (MealEntry) -> Unit,
+    goals: UserProfile,
     onOptionsClick: (MealEntry) -> Unit,
     onSaveInlineEdit: (MealEntry, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val foodItems = SmartNutritionParser.fromJson(mealEntry.itemsJson)
+    val foodItems = remember(mealEntry.itemsJson) { SmartNutritionParser.fromJson(mealEntry.itemsJson) }
 
     var isInlineEditing by remember { mutableStateOf(false) }
     var promptInputText by remember(mealEntry.originalPrompt) { mutableStateOf(mealEntry.originalPrompt) }
@@ -106,9 +107,8 @@ fun MealCard(
                             IconButton(
                                 onClick = {
                                     isInlineEditing = false
-                                    if (promptInputText.trim() != mealEntry.originalPrompt.trim()) {
-                                        onSaveInlineEdit(mealEntry, promptInputText.trim())
-                                    }
+                                    if (promptInputText.isBlank()) promptInputText = mealEntry.originalPrompt
+                                onSaveInlineEdit(mealEntry, promptInputText.trim())
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
@@ -252,12 +252,13 @@ fun MealCard(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Meal Total Summary Row with Progress Bars & Percentage Breakdown
-                    val calsPct = (mealEntry.totalCalories.toFloat() / 2523f * 100).toInt().coerceIn(0, 100)
-                    val carbsPct = (mealEntry.totalCarbs.toFloat() / 316f * 100).toInt().coerceIn(0, 100)
-                    val proteinPct = (mealEntry.totalProtein.toFloat() / 158f * 100).toInt().coerceIn(0, 100)
-                    val fatPct = (mealEntry.totalFat.toFloat() / 71f * 100).toInt().coerceIn(0, 100)
+                    fun share(value: Int, goal: Int) = if (goal > 0) (value.toFloat() / goal).coerceIn(0f, 1f) else 0f
+                val calsShare = share(mealEntry.totalCalories, goals.targetCalories)
+                val carbsShare = share(mealEntry.totalCarbs, goals.targetCarbs)
+                val proteinShare = share(mealEntry.totalProtein, goals.targetProtein)
+                val fatShare = share(mealEntry.totalFat, goals.targetFat)
 
-                    Row(
+                Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -267,14 +268,14 @@ fun MealCard(
                             Text(text = "${mealEntry.totalCalories}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             Spacer(modifier = Modifier.height(2.dp))
                             CustomProgressBar(
-                                progress = (mealEntry.totalCalories.toFloat() / 2523f).coerceIn(0f, 1f),
+                                progress = calsShare,
                                 color = GreenPrimary,
                                 trackColor = Color(0xFFE2ECE0),
                                 height = 3.5.dp,
                                 modifier = Modifier.fillMaxWidth(0.85f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(text = "$calsPct%", fontSize = 9.5.sp, color = TextMuted)
+                            Text(text = "${(calsShare * 100).toInt()}%", fontSize = 9.5.sp, color = TextMuted)
                         }
 
                         // Total Carbs
@@ -283,14 +284,14 @@ fun MealCard(
                             Text(text = "${mealEntry.totalCarbs}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             Spacer(modifier = Modifier.height(2.dp))
                             CustomProgressBar(
-                                progress = (mealEntry.totalCarbs.toFloat() / 316f).coerceIn(0f, 1f),
+                                progress = carbsShare,
                                 color = GreenPrimary,
                                 trackColor = Color(0xFFE2ECE0),
                                 height = 3.5.dp,
                                 modifier = Modifier.fillMaxWidth(0.85f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(text = "$carbsPct%", fontSize = 9.5.sp, color = TextMuted)
+                            Text(text = "${(carbsShare * 100).toInt()}%", fontSize = 9.5.sp, color = TextMuted)
                         }
 
                         // Total Protein
@@ -299,14 +300,14 @@ fun MealCard(
                             Text(text = "${mealEntry.totalProtein}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             Spacer(modifier = Modifier.height(2.dp))
                             CustomProgressBar(
-                                progress = (mealEntry.totalProtein.toFloat() / 158f).coerceIn(0f, 1f),
+                                progress = proteinShare,
                                 color = GreenPrimary,
                                 trackColor = Color(0xFFE2ECE0),
                                 height = 3.5.dp,
                                 modifier = Modifier.fillMaxWidth(0.85f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(text = "$proteinPct%", fontSize = 9.5.sp, color = TextMuted)
+                            Text(text = "${(proteinShare * 100).toInt()}%", fontSize = 9.5.sp, color = TextMuted)
                         }
 
                         // Total Fat
@@ -315,14 +316,14 @@ fun MealCard(
                             Text(text = "${mealEntry.totalFat}g", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             Spacer(modifier = Modifier.height(2.dp))
                             CustomProgressBar(
-                                progress = (mealEntry.totalFat.toFloat() / 71f).coerceIn(0f, 1f),
+                                progress = fatShare,
                                 color = GreenPrimary,
                                 trackColor = Color(0xFFE2ECE0),
                                 height = 3.5.dp,
                                 modifier = Modifier.fillMaxWidth(0.85f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(text = "$fatPct%", fontSize = 9.5.sp, color = TextMuted)
+                            Text(text = "${(fatShare * 100).toInt()}%", fontSize = 9.5.sp, color = TextMuted)
                         }
                     }
 
@@ -337,7 +338,7 @@ fun MealCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = mealEntry.formattedTime,
+                    text = if (mealEntry.analysisSource == AnalysisSource.OFFLINE && !mealEntry.isAnalyzing) "${mealEntry.formattedTime} · Offline estimate" else mealEntry.formattedTime,
                     fontSize = 11.5.sp,
                     color = TextMuted
                 )

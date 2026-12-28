@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.viewmodel.StreakStats
+import com.example.domain.WeekSummary
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.UserProfile
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
@@ -48,7 +53,10 @@ import com.example.ui.theme.TextPrimary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StreakScreen(
-    userProfile: UserProfile,
+    streak: StreakStats,
+    week: WeekSummary,
+    today: LocalDate,
+    currentWeight: String,
     onBackClick: () -> Unit,
     onNavigateToWeeklySummary: () -> Unit,
     modifier: Modifier = Modifier
@@ -123,7 +131,7 @@ fun StreakScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "0",
+                                text = "${streak.current}",
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = TextPrimary
@@ -150,7 +158,7 @@ fun StreakScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "3",
+                                text = "${streak.longest}",
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = TextPrimary
@@ -194,23 +202,16 @@ fun StreakScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val days = listOf(
-                            Pair("Mon", "20"),
-                            Pair("Tue", "21"),
-                            Pair("Wed", "22"),
-                            Pair("Thu", "23"),
-                            Pair("Fri", "24"),
-                            Pair("Sat", "25"),
-                            Pair("Sun", "26")
-                        )
-
-                        days.forEach { (dayName, dateNum) ->
-                            val isSelectedSat = dayName == "Sat"
+                        week.days.forEach { (date, _) ->
+                            val dayName = date.format(DateTimeFormatter.ofPattern("EEE", Locale.US))
+                            val dateNum = "${date.dayOfMonth}"
+                            val isToday = date == today
+                            val isLogged = date in streak.loggedDates
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .then(
-                                        if (isSelectedSat) {
+                                        if (isToday) {
                                             Modifier
                                                 .border(
                                                     1.dp,
@@ -232,8 +233,8 @@ fun StreakScreen(
                                 Text(
                                     text = dateNum,
                                     fontSize = 16.sp,
-                                    fontWeight = if (isSelectedSat) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelectedSat) TextPrimary else TextMuted
+                                    fontWeight = if (isToday || isLogged) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isLogged) greenAccent else if (isToday) TextPrimary else TextMuted
                                 )
                             }
                         }
@@ -254,14 +255,14 @@ fun StreakScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "0",
+                                text = "${abs(week.underBudget)}",
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = greenAccent
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Calories Under\nBudget",
+                                text = if (week.underBudget >= 0) "Calories Under\nBudget" else "Calories Over\nBudget",
                                 fontSize = 14.sp,
                                 color = TextPrimary,
                                 textAlign = TextAlign.Center
@@ -282,7 +283,7 @@ fun StreakScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "0",
+                                text = "${week.averageFood}",
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = TextPrimary
@@ -303,7 +304,7 @@ fun StreakScreen(
 
                     // Current Weight Section
                     Text(
-                        text = "50 kg",
+                        text = currentWeight,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary

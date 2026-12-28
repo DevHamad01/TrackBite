@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import com.example.util.Limits
+import com.example.domain.NutritionCalculator
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -29,9 +35,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,25 +56,33 @@ fun DailyGoalsScreen(
     userProfile: UserProfile,
     onBackClick: () -> Unit,
     onOpenCalculatorClick: () -> Unit,
-    onSaveGoals: (calories: Int, carbsGrams: Int, proteinGrams: Int, fatGrams: Int) -> Unit,
+    onSaveGoals: (calories: Int, carbsPct: Int, proteinPct: Int, fatPct: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var caloriesStr by remember(userProfile.targetCalories) { mutableStateOf(userProfile.targetCalories.toString()) }
-    var carbsPctStr by remember { mutableStateOf("50") }
-    var proteinPctStr by remember { mutableStateOf("25") }
-    var fatPctStr by remember { mutableStateOf("25") }
+    // Null until the user types: the fields follow the saved goals, and only real edits are saved.
+    var caloriesEdit by rememberSaveable { mutableStateOf<String?>(null) }
+    var carbsEdit by rememberSaveable { mutableStateOf<String?>(null) }
+    var proteinEdit by rememberSaveable { mutableStateOf<String?>(null) }
+    var fatEdit by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val calories = caloriesStr.toIntOrNull() ?: 2000
-    val carbsPct = carbsPctStr.toIntOrNull() ?: 50
-    val proteinPct = proteinPctStr.toIntOrNull() ?: 25
-    val fatPct = fatPctStr.toIntOrNull() ?: 25
+    val caloriesStr = caloriesEdit ?: userProfile.targetCalories.toString()
+    val carbsPctStr = carbsEdit ?: userProfile.carbsPct.toString()
+    val proteinPctStr = proteinEdit ?: userProfile.proteinPct.toString()
+    val fatPctStr = fatEdit ?: userProfile.fatPct.toString()
 
-    val carbsGrams = (calories * (carbsPct / 100f) / 4f).toInt()
-    val proteinGrams = (calories * (proteinPct / 100f) / 4f).toInt()
-    val fatGrams = (calories * (fatPct / 100f) / 9f).toInt()
+    val calories = Limits.parseGoalCalories(caloriesStr)
+    val percents = listOf(carbsPctStr, proteinPctStr, fatPctStr).map(Limits::parsePercent)
+    val percentTotal = percents.sumOf { it ?: 0 }
+    val arePercentsValid = percents.all { it != null } && percentTotal == 100
+    val (carbsGrams, proteinGrams, fatGrams) = NutritionCalculator.macroGrams(
+        calories ?: userProfile.targetCalories, percents[0] ?: 0, percents[1] ?: 0, percents[2] ?: 0
+    )
 
-    LaunchedEffect(caloriesStr, carbsPctStr, proteinPctStr, fatPctStr) {
-        onSaveGoals(calories, carbsGrams, proteinGrams, fatGrams)
+    LaunchedEffect(caloriesEdit, carbsEdit, proteinEdit, fatEdit) {
+        val isEdited = listOf(caloriesEdit, carbsEdit, proteinEdit, fatEdit).any { it != null }
+        if (isEdited && calories != null && arePercentsValid) {
+            onSaveGoals(calories, percents[0]!!, percents[1]!!, percents[2]!!)
+        }
     }
 
     Scaffold(
@@ -104,6 +116,8 @@ fun DailyGoalsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             // Calories section
@@ -115,7 +129,11 @@ fun DailyGoalsScreen(
 
             TextField(
                 value = caloriesStr,
-                onValueChange = { caloriesStr = it },
+                onValueChange = { caloriesEdit = it },
+                isError = calories == null,
+                supportingText = if (calories != null) null else ({
+                    Text("Not saved. Enter ${Limits.MIN_GOAL_CALORIES} to ${Limits.MAX_CALORIES} calories")
+                }),
                 textStyle = androidx.compose.ui.text.TextStyle(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Medium,
@@ -126,6 +144,7 @@ fun DailyGoalsScreen(
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
+                    errorContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.DarkGray,
                     unfocusedIndicatorColor = CardBorder
                 ),
@@ -176,7 +195,8 @@ fun DailyGoalsScreen(
             ) {
                 TextField(
                     value = carbsPctStr,
-                    onValueChange = { carbsPctStr = it },
+                    onValueChange = { carbsEdit = it },
+                    isError = !arePercentsValid,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontSize = 18.sp,
                         color = TextPrimary
@@ -186,6 +206,7 @@ fun DailyGoalsScreen(
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
+                        errorContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.DarkGray,
                         unfocusedIndicatorColor = CardBorder
                     ),
@@ -213,7 +234,8 @@ fun DailyGoalsScreen(
             ) {
                 TextField(
                     value = proteinPctStr,
-                    onValueChange = { proteinPctStr = it },
+                    onValueChange = { proteinEdit = it },
+                    isError = !arePercentsValid,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontSize = 18.sp,
                         color = TextPrimary
@@ -223,6 +245,7 @@ fun DailyGoalsScreen(
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
+                        errorContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.DarkGray,
                         unfocusedIndicatorColor = CardBorder
                     ),
@@ -250,7 +273,8 @@ fun DailyGoalsScreen(
             ) {
                 TextField(
                     value = fatPctStr,
-                    onValueChange = { fatPctStr = it },
+                    onValueChange = { fatEdit = it },
+                    isError = !arePercentsValid,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontSize = 18.sp,
                         color = TextPrimary
@@ -260,6 +284,7 @@ fun DailyGoalsScreen(
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
+                        errorContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.DarkGray,
                         unfocusedIndicatorColor = CardBorder
                     ),
@@ -270,6 +295,14 @@ fun DailyGoalsScreen(
                     fontSize = 18.sp,
                     color = TextMuted,
                     modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            if (!arePercentsValid) {
+                Text(
+                    text = "Not saved. The three percentages must add up to 100 (now $percentTotal)",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 12.dp)
                 )
             }
         }

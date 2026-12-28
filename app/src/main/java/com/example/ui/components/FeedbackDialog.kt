@@ -127,9 +127,10 @@ fun FeedbackDialog(
 
                             try {
                                 context.startActivity(intent)
-                                Toast.makeText(context, "Thank you for your feedback!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Send the message from your email app to finish.", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
-                                Toast.makeText(context, "Feedback recorded. Thank you!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "No email app found, so nothing was sent.", Toast.LENGTH_LONG).show()
+                                return@TextButton
                             }
 
                             onDismiss()

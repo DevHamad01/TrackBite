@@ -1,20 +1,33 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.util.Log
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
-import com.example.data.model.FoodItem
+import com.example.data.model.AnalysisSource
 import com.example.data.model.MealEntry
 import com.example.data.model.SavedEntry
 import com.example.data.model.UserProfile
 import com.example.data.model.WaterLog
 import com.example.data.model.WeightLog
 import com.example.data.model.ai.GeminiAiService
+import com.example.data.model.ai.MealAnalyzer
 import com.example.data.model.ai.SmartNutritionParser
 import com.example.data.repository.JournableRepository
+import com.example.domain.NutritionCalculator
+import com.example.domain.WeekSummary
+import com.example.reminders.AlarmReminderScheduler
+import com.example.reminders.Reminder
+import com.example.reminders.ReminderScheduler
+import com.example.util.AppDates
+import com.example.util.Limits
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,24 +35,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class DaysOfWeekState(
-    val dates: List<DateInfo>
-)
-
 data class DateInfo(
-    val dateString: String, // e.g. "28 Mar 2026"
+    val date: LocalDate,
     val dayOfWeek: String, // e.g. "Sat"
     val dayOfMonth: String, // e.g. "28"
-    val isToday: Boolean,
-    val isSelected: Boolean,
-    val hasMealEntries: Boolean = false
+    val isSelected: Boolean
 )
 
 data class SummaryMetrics(
@@ -48,12 +59,14 @@ data class SummaryMetrics(
     val targetCalories: Int = 2523,
     val remainingCalories: Int = 2523,
     val carbsGrams: Int = 0,
-    val targetCarbsGrams: Int = 316,
+    val targetCarbsGrams: Int = 315,
     val proteinGrams: Int = 0,
-    val targetProteinGrams: Int = 158,
+    val targetProteinGrams: Int = 157,
     val fatGrams: Int = 0,
-    val targetFatGrams: Int = 71
+    val targetFatGrams: Int = 70
 )
+
+data class StreakStats(val current: Int = 0, val longest: Int = 0, val loggedDates: Set<LocalDate> = emptySet())
 
 enum class AppScreen {
     DASHBOARD,
@@ -73,410 +86,244 @@ enum class AppScreen {
     WATER_TRACKER,
     LOGIN,
     ADJUST_MACROS,
-    CHANGE_DATE_TIME
+    CHANGE_DATE_TIME;
+
+    /** Where Back goes; null means leave the app. */
+    val parent: AppScreen?
+        get() = when (this) {
+            DASHBOARD, LOGIN -> null
+            GOAL_CALCULATOR -> DAILY_GOALS
+            SETTINGS_LIQUID_UNIT, SETTINGS_WEIGHT_UNIT, SETTINGS_FIRST_DAY, SETTINGS_NOTIFICATIONS,
+            SETTINGS_TERMS_PRIVACY -> SETTINGS
+            else -> DASHBOARD
+        }
 }
 
-class JournableViewModel(application: Application) : AndroidViewModel(application) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class JournableViewModel(
+    application: Application,
+    private val repository: JournableRepository,
+    private val analyzer: MealAnalyzer,
+    private val reminders: ReminderScheduler,
+    private val now: () -> LocalDateTime
+) : AndroidViewModel(application) {
 
-    private val db = AppDatabase.getInstance(application)
-    private val repository = JournableRepository(
-        mealEntryDao = db.mealEntryDao(),
-        waterLogDao = db.waterLogDao(),
-        userProfileDao = db.userProfileDao(),
-        savedEntryDao = db.savedEntryDao(),
-        weightLogDao = db.weightLogDao()
+    constructor(application: Application) : this(
+        application,
+        JournableRepository(AppDatabase.getInstance(application)),
+        GeminiAiService(),
+        AlarmReminderScheduler(application),
+        { LocalDateTime.now() }
     )
-    private val geminiAiService = GeminiAiService(application)
 
-    private val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.US)
-    private val dayNameFormatter = SimpleDateFormat("EEE", Locale.US)
-    private val dayNumFormatter = SimpleDateFormat("dd", Locale.US)
-    private val timeFormatter = SimpleDateFormat("HH:mm", Locale.US)
+    private fun <T> Flow<T>.state(initial: T): StateFlow<T> =
+        stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initial)
 
-    val todayDateStr: String = dateFormatter.format(Date())
-    val yesterdayDateStr: String = dateFormatter.format(Date(System.currentTimeMillis() - 86400000L))
+    private val messageChannel = Channel<String>(Channel.BUFFERED)
 
-    // Auth & Account States (Auth flow hidden for now)
-    val isLoggedIn = MutableStateFlow(true)
-    val userEmail = MutableStateFlow("user@trackbite.com")
+    /** One-off texts for the user. */
+    val messages: Flow<String> = messageChannel.receiveAsFlow()
 
-    // Current Selected Date e.g. "26 Jul 2026"
-    val selectedDate = MutableStateFlow(todayDateStr)
-
-    // User Settings
-    val liquidUnit = MutableStateFlow("Litre (L)")
-    val weightUnit = MutableStateFlow("Kilogram (kg)")
-    val firstDayOfWeek = MutableStateFlow("Monday")
-    val isWaterTrackerEnabled = MutableStateFlow(true)
-    val waterGoalCups = MutableStateFlow("8")
-
-    val weightLogs: StateFlow<List<WeightLog>> = repository.weightLogs
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    fun addWeightLog(weightKg: Float, dateStr: String = todayDateStr) {
-        viewModelScope.launch {
-            repository.insertWeightLog(WeightLog(weightKg = weightKg, dateString = dateStr))
+    private fun launchSafely(block: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("TrackBite", "Operation failed", e)
+            messageChannel.trySend("Something went wrong and the change was not saved. Please try again.")
         }
     }
 
-    fun deleteWeightLog(logId: Long) {
-        viewModelScope.launch {
-            repository.deleteWeightLog(logId)
-        }
+    // --- Dates ---
+
+    private val todayState = MutableStateFlow(now().toLocalDate())
+    val today: StateFlow<LocalDate> = todayState.asStateFlow()
+    val selectedDate = MutableStateFlow(todayState.value)
+    val visibleMonth = MutableStateFlow(YearMonth.from(todayState.value))
+
+    /** Called while the app is visible, so the day rolls over at midnight. */
+    fun refreshToday() {
+        val current = now().toLocalDate()
+        val previous = todayState.value
+        if (current == previous) return
+        todayState.value = current
+        if (selectedDate.value == previous || selectedDate.value.isAfter(current)) selectDate(current)
     }
 
-    fun updateTargetWeight(targetWeightKg: Float) {
-        viewModelScope.launch {
-            val cur = userProfile.value
-            repository.saveProfile(cur.copy(targetWeightKg = targetWeightKg))
-        }
+    val displayDateTitle: StateFlow<String> = combine(selectedDate, today, AppDates::title).state("Today")
+
+    fun selectDate(date: LocalDate) {
+        if (date.isAfter(todayState.value)) return
+        selectedDate.value = date
+        visibleMonth.value = YearMonth.from(date)
     }
 
-    val allMealEntries: StateFlow<List<MealEntry>> = repository.getAllMealEntries()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    val loggedDatesSet: StateFlow<Set<String>> = repository.getLoggedDates()
-        .map { it.toSet() }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = setOf(todayDateStr)
-        )
-
-    val displayDateTitle: StateFlow<String> = selectedDate
-        .map { dateStr ->
-            when (dateStr) {
-                todayDateStr -> "Today"
-                yesterdayDateStr -> "Yesterday"
-                else -> dateStr
-            }
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = "Today"
-        )
-
-    // Initial screen set to DASHBOARD (Auth flow hidden for now)
-    val currentScreen = MutableStateFlow(AppScreen.DASHBOARD)
-
-    fun updateUserProfileGoals(targetCalories: Int, targetCarbs: Int = 316, targetProtein: Int = 158, targetFat: Int = 71) {
-        viewModelScope.launch {
-            val current = userProfile.value
-            val updated = current.copy(
-                targetCalories = targetCalories,
-                targetCarbs = targetCarbs,
-                targetProtein = targetProtein,
-                targetFat = targetFat
-            )
-            repository.saveProfile(updated)
-        }
+    fun resetToToday() {
+        refreshToday()
+        selectDate(todayState.value)
+        isCalendarExpanded.value = false
     }
 
-    // UI Overlay States
+    // --- Data ---
+
+    val userProfile: StateFlow<UserProfile> = repository.userProfile.state(UserProfile())
+    val weightLogs: StateFlow<List<WeightLog>> = repository.weightLogs.state(emptyList())
+    val allMealEntries: StateFlow<List<MealEntry>> = repository.allMealEntries.state(emptyList())
+    val savedEntriesList: StateFlow<List<SavedEntry>> = repository.savedEntries.state(emptyList())
+    val recentEntriesList: StateFlow<List<SavedEntry>> = repository.recentEntries.state(emptyList())
+
+    /** Null until the first read from the database. */
+    val entriesForSelectedDate: StateFlow<List<MealEntry>?> = selectedDate
+        .flatMapLatest { repository.getEntriesForDate(AppDates.format(it)) }
+        .map<List<MealEntry>, List<MealEntry>?> { it }
+        .state(null)
+
+    val waterLogForSelectedDate: StateFlow<WaterLog> = combine(
+        selectedDate.flatMapLatest { date ->
+            val key = AppDates.format(date)
+            repository.getWaterLogForDate(key).map { it ?: WaterLog(key) }
+        },
+        userProfile
+    ) { log, profile -> log.copy(targetCups = profile.waterGoalCups) }.state(WaterLog(""))
+
+    val loggedDates: StateFlow<Set<LocalDate>> = repository.loggedDates
+        .map { dates -> dates.mapNotNull(AppDates::parse).toSet() }.state(emptySet())
+
+    val streak: StateFlow<StreakStats> = combine(loggedDates, today) { dates, day ->
+        StreakStats(NutritionCalculator.currentStreak(dates, day), NutritionCalculator.longestStreak(dates, day), dates)
+    }.state(StreakStats())
+
+    val currentWeek: StateFlow<WeekSummary> = combine(allMealEntries, userProfile, today) { entries, profile, day ->
+        weekOf(entries, profile, day)
+    }.state(weekOf(emptyList(), UserProfile(), todayState.value))
+
+    private fun weekOf(entries: List<MealEntry>, profile: UserProfile, day: LocalDate) = NutritionCalculator.week(
+        entries, AppDates.weekStart(day, AppDates.firstDay(profile.firstDayOfWeek)), profile.targetCalories
+    )
+
+    val summaryMetrics: StateFlow<SummaryMetrics> = combine(entriesForSelectedDate, userProfile) { entries, profile ->
+        val totals = NutritionCalculator.totals(entries.orEmpty())
+        SummaryMetrics(
+            foodCalories = totals.food,
+            exerciseCalories = totals.exercise,
+            targetCalories = profile.targetCalories,
+            remainingCalories = totals.remaining(profile.targetCalories),
+            carbsGrams = totals.carbs,
+            targetCarbsGrams = profile.targetCarbs,
+            proteinGrams = totals.protein,
+            targetProteinGrams = profile.targetProtein,
+            fatGrams = totals.fat,
+            targetFatGrams = profile.targetFat
+        )
+    }.state(SummaryMetrics())
+
+    /** Seven days ending today. */
+    val weekDaysStrip: StateFlow<List<DateInfo>> = combine(selectedDate, today) { selected, day ->
+        (6L downTo 0L).map { back ->
+            val date = day.minusDays(back)
+            DateInfo(date, date.format(DAY_NAME), date.format(DAY_NUMBER), date == selected)
+        }
+    }.state(emptyList())
+
+    // --- Navigation and overlays ---
+
+    val currentScreen = MutableStateFlow(AppScreen.DASHBOARD) // Auth flow hidden for now
     val isCalendarExpanded = MutableStateFlow(false)
     val isSavedEntriesSheetOpen = MutableStateFlow(false)
-    val activeOptionEntry = MutableStateFlow<MealEntry?>(null) // State 1: Entry Options Modal
-    val confirmationEntry = MutableStateFlow<MealEntry?>(null) // State 3: Quick Confirmation Card
+    val activeOptionEntry = MutableStateFlow<MealEntry?>(null)
     val editEntryDialogTarget = MutableStateFlow<MealEntry?>(null)
-    val isPremiumModalOpen = MutableStateFlow(false)
-    val isDrawerOpen = MutableStateFlow(false)
-    val isExportModalOpen = MutableStateFlow(false)
+    val selectedMealEntryForEdit = MutableStateFlow<MealEntry?>(null)
+    val showFeedbackDialog = MutableStateFlow(false)
+    val isLoggedIn = MutableStateFlow(true)
 
-    // Logging Input States
-    val inputText = MutableStateFlow("")
-    val isProcessingAi = MutableStateFlow(false)
-    val isRecordingVoice = MutableStateFlow(false)
-
-    // Month Grid Filter in Calendar Sheet
-    val selectedMonth = MutableStateFlow(SimpleDateFormat("MMM", Locale.US).format(Date()))
-
-    init {
-        seedInitialDataIfNeeded()
+    fun goBack() {
+        currentScreen.value = currentScreen.value.parent ?: return
     }
-
-    private fun seedInitialDataIfNeeded() {
-        viewModelScope.launch {
-            // Ensure initial user profile exists without injecting fake meals or dummy prompts
-            repository.saveProfile(
-                UserProfile(
-                    id = 1,
-                    targetCalories = 2523,
-                    targetCarbs = 316,
-                    targetProtein = 158,
-                    targetFat = 71,
-                    streakCount = 0,
-                    freeEntriesRemaining = 0,
-                    isPremium = false
-                )
-            )
-        }
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val entriesForSelectedDate: StateFlow<List<MealEntry>> = selectedDate
-        .flatMapLatest { dateStr -> repository.getEntriesForDate(dateStr) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val waterLogForSelectedDate: StateFlow<WaterLog> = selectedDate
-        .flatMapLatest { dateStr -> repository.getWaterLogForDate(dateStr) }
-        .combine(selectedDate) { log, dateStr ->
-            log ?: WaterLog(date = dateStr, cups = 0, targetCups = 8)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = WaterLog(todayDateStr, cups = 0, targetCups = 8)
-        )
 
     fun loginUser(email: String) {
-        userEmail.value = email.ifBlank { "user@trackbite.com" }
+        if (email.isNotBlank()) launchSafely { repository.updateProfile { it.copy(email = email.trim()) } }
         isLoggedIn.value = true
         currentScreen.value = AppScreen.DASHBOARD
     }
 
-    fun logoutUser() {
-        isLoggedIn.value = false
-        isDrawerOpen.value = false
-        // Auth hidden for now, keep user on Dashboard
-        currentScreen.value = AppScreen.DASHBOARD
+    // --- Logging ---
+
+    /** Compose state, not a flow: a text field fed by a flow can lag behind fast typing. */
+    val inputText = mutableStateOf("")
+    val isProcessingAi = MutableStateFlow(false)
+
+    init {
+        launchSafely {
+            repository.ensureProfile()
+            reminders.sync(repository.profileOnce())
+        }
+        // Entries whose analysis was cut off when the app was closed.
+        launchSafely { repository.pendingEntries().forEach { analyze(it.id, it.originalPrompt) } }
     }
 
-    fun clearAllUserDataAndLogout() {
-        viewModelScope.launch {
-            repository.clearAllData()
-            isLoggedIn.value = false
-            isDrawerOpen.value = false
-            currentScreen.value = AppScreen.DASHBOARD
-            // Re-seed minimal empty profile
-            repository.saveProfile(
-                UserProfile(
-                    id = 1,
-                    targetCalories = 2523,
-                    targetCarbs = 316,
-                    targetProtein = 158,
-                    targetFat = 71,
-                    streakCount = 0,
-                    freeEntriesRemaining = 0,
-                    isPremium = false
-                )
-            )
-        }
-    }
-
-    val userProfile: StateFlow<UserProfile> = repository.userProfile
-        .combine(MutableStateFlow(Unit)) { profile, _ ->
-            profile ?: UserProfile(id = 1, targetCalories = 2523)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = UserProfile(id = 1, targetCalories = 2523)
-        )
-
-    val savedEntriesList: StateFlow<List<SavedEntry>> = repository.savedEntries
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    val recentEntriesList: StateFlow<List<SavedEntry>> = repository.recentEntries
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    val summaryMetrics: StateFlow<SummaryMetrics> = combine(
-        entriesForSelectedDate,
-        userProfile
-    ) { entries, profile ->
-        val confirmed = entries.filter { it.isConfirmed && !it.isAnalyzing }
-        val foodCals = confirmed.filter { it.totalCalories > 0 }.sumOf { it.totalCalories }
-        val exerciseCals = confirmed.filter { it.totalCalories < 0 }.sumOf { Math.abs(it.totalCalories) }
-
-        val carbs = confirmed.sumOf { it.totalCarbs }
-        val protein = confirmed.sumOf { it.totalProtein }
-        val fat = confirmed.sumOf { it.totalFat }
-
-        val remaining = (profile.targetCalories + exerciseCals) - foodCals
-
-        SummaryMetrics(
-            foodCalories = foodCals,
-            exerciseCalories = exerciseCals,
-            targetCalories = profile.targetCalories,
-            remainingCalories = remaining,
-            carbsGrams = carbs,
-            targetCarbsGrams = profile.targetCarbs,
-            proteinGrams = protein,
-            targetProteinGrams = profile.targetProtein,
-            fatGrams = fat,
-            targetFatGrams = profile.targetFat
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = SummaryMetrics()
-    )
-
-    // Generates 7 days strip ending at Today (Today is index 6, rightmost!)
-    val weekDaysStrip: StateFlow<DaysOfWeekState> = combine(
-        selectedDate,
-        loggedDatesSet
-    ) { dateStr, loggedSet ->
-        val list = mutableListOf<DateInfo>()
-        val cal = Calendar.getInstance()
-        try {
-            val d = dateFormatter.parse(todayDateStr)
-            if (d != null) cal.time = d
-        } catch (e: Exception) {
-            // fallback
-        }
-
-        cal.add(Calendar.DAY_OF_MONTH, -6)
-        for (i in 0..6) {
-            val curStr = dateFormatter.format(cal.time)
-            val dayOfWeek = dayNameFormatter.format(cal.time)
-            val dayNum = dayNumFormatter.format(cal.time)
-            val isSelected = (curStr == dateStr)
-            val isToday = (curStr == todayDateStr)
-            val hasMeal = loggedSet.contains(curStr)
-
-            list.add(
-                DateInfo(
-                    dateString = curStr,
-                    dayOfWeek = dayOfWeek,
-                    dayOfMonth = dayNum,
-                    isToday = isToday,
-                    isSelected = isSelected,
-                    hasMealEntries = hasMeal
-                )
-            )
-            cal.add(Calendar.DAY_OF_MONTH, 1)
-        }
-        DaysOfWeekState(list)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DaysOfWeekState(emptyList())
-    )
-
-    fun selectDate(dateStr: String) {
-        selectedDate.value = dateStr
-    }
-
-    fun resetToToday() {
-        selectedDate.value = todayDateStr
-        selectedMonth.value = SimpleDateFormat("MMM", Locale.US).format(Date())
-        isCalendarExpanded.value = false
-    }
-
-    fun incrementWater() {
-        viewModelScope.launch {
-            val cur = waterLogForSelectedDate.value
-            val updated = cur.copy(cups = cur.cups + 1)
-            repository.updateWaterLog(updated)
-        }
-    }
-
-    fun decrementWater() {
-        viewModelScope.launch {
-            val cur = waterLogForSelectedDate.value
-            if (cur.cups > 0) {
-                val updated = cur.copy(cups = cur.cups - 1)
-                repository.updateWaterLog(updated)
-            }
-        }
-    }
-
-    fun processInputAndLog(promptOverride: String? = null) {
-        val textToProcess = promptOverride ?: inputText.value.trim()
-        if (textToProcess.isBlank()) return
-
-        val nowTime = timeFormatter.format(Date())
-        val promptText = textToProcess.ifBlank { "Scanned Meal" }
-
+    fun submitInput() {
+        if (isProcessingAi.value) return
+        val text = inputText.value
         inputText.value = ""
+        logPrompt(text)
+    }
+
+    fun logSavedOrRecentEntry(promptText: String) {
+        isSavedEntriesSheetOpen.value = false
+        logPrompt(promptText)
+    }
+
+    private fun logPrompt(text: String) {
+        val prompt = text.trim().take(Limits.MAX_PROMPT_LENGTH)
+        if (prompt.isEmpty()) return
+        refreshToday()
+        val date = AppDates.format(selectedDate.value)
+        val time = AppDates.formatTime(now().toLocalTime())
         isProcessingAi.value = true
-
-        viewModelScope.launch {
-            // Step 1: Insert pending meal entry with isAnalyzing = true so it displays in list immediately
-            val pendingEntry = MealEntry(
-                date = selectedDate.value,
-                originalPrompt = promptText,
-                formattedTime = nowTime,
-                itemsJson = "",
-                totalCalories = 0,
-                totalCarbs = 0,
-                totalProtein = 0,
-                totalFat = 0,
-                isSaved = false,
-                isConfirmed = true,
-                isAnalyzing = true
-            )
-
-            val pendingId = repository.insertMealEntry(pendingEntry)
-
-            val startTime = System.currentTimeMillis()
-
-            // Step 2: Analyze meal with Gemini AI
-            val result = geminiAiService.processMultiModalInput(
-                prompt = textToProcess
-            )
-
-            // Ensure a minimum delay of 1.8 seconds for natural processing perception
-            val elapsedTime = System.currentTimeMillis() - startTime
-            val minProcessingTimeMs = 1800L
-            if (elapsedTime < minProcessingTimeMs) {
-                delay(minProcessingTimeMs - elapsedTime)
+        launchSafely {
+            try {
+                val known = repository.lastTrusted(prompt)
+                val isSaved = repository.isFavorite(prompt)
+                if (known != null) {
+                    repository.insertMealEntry(
+                        known.copy(id = 0, date = date, formattedTime = time, originalPrompt = prompt, isSaved = isSaved)
+                    )
+                } else {
+                    val id = repository.insertMealEntry(
+                        MealEntry(
+                            date = date, originalPrompt = prompt, formattedTime = time, itemsJson = "",
+                            totalCalories = 0, totalCarbs = 0, totalProtein = 0, totalFat = 0,
+                            isSaved = isSaved, isAnalyzing = true
+                        )
+                    )
+                    analyze(id, prompt)
+                }
+            } finally {
+                isProcessingAi.value = false
             }
-
-            val json = SmartNutritionParser.toJson(result.items)
-
-            // Step 3: Update entry with parsed breakdown and totals
-            val analyzedEntry = pendingEntry.copy(
-                id = pendingId,
-                itemsJson = json,
-                totalCalories = result.totalCalories,
-                totalCarbs = result.totalCarbs,
-                totalProtein = result.totalProtein,
-                totalFat = result.totalFat,
-                isAnalyzing = false
-            )
-
-            repository.updateMealEntry(analyzedEntry)
-            isProcessingAi.value = false
         }
     }
 
-    fun confirmQuickEntry(entry: MealEntry) {
-        viewModelScope.launch {
-            val updated = entry.copy(isConfirmed = true)
-            repository.updateMealEntry(updated)
-            confirmationEntry.value = null
+    private suspend fun analyze(id: Long, prompt: String) {
+        val analysis = analyzer.analyze(prompt)
+        if (repository.completeAnalysis(id, prompt, analysis)) {
+            analysis.issue?.message?.let { messageChannel.trySend(it) }
         }
     }
 
-    fun cancelQuickEntry(entry: MealEntry) {
-        viewModelScope.launch {
-            repository.deleteMealEntry(entry.id)
-            confirmationEntry.value = null
+    /** Analyses an entry again. Unchanged text is only worth retrying after an offline estimate. */
+    fun reanalyzeMealEntry(entry: MealEntry, newPrompt: String) {
+        val prompt = newPrompt.trim().take(Limits.MAX_PROMPT_LENGTH)
+        if (prompt.isEmpty()) return
+        if (prompt == entry.originalPrompt && entry.analysisSource != AnalysisSource.OFFLINE) return
+        launchSafely {
+            repository.modifyMeal(entry.id) { it.copy(originalPrompt = prompt, isAnalyzing = true) }
+            analyze(entry.id, prompt)
         }
     }
+
+    // --- Editing entries ---
 
     fun openEntryOptions(entry: MealEntry) {
         activeOptionEntry.value = entry
@@ -488,20 +335,18 @@ class JournableViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun deleteActiveOptionEntry() {
         val target = activeOptionEntry.value ?: return
-        viewModelScope.launch {
-            repository.deleteMealEntry(target.id)
-            activeOptionEntry.value = null
-        }
+        activeOptionEntry.value = null
+        launchSafely { repository.deleteMealEntry(target.id) }
     }
 
-    fun saveActiveOptionEntryToFavorites() {
+    fun toggleActiveOptionEntrySaved() {
         val target = activeOptionEntry.value ?: return
-        viewModelScope.launch {
-            repository.addSavedEntry(target.originalPrompt)
-            val updated = target.copy(isSaved = true)
-            repository.updateMealEntry(updated)
-            activeOptionEntry.value = null
-        }
+        activeOptionEntry.value = null
+        setSaved(target.originalPrompt, !target.isSaved)
+    }
+
+    fun setSaved(prompt: String, saved: Boolean) {
+        launchSafely { if (saved) repository.saveFavorite(prompt) else repository.removeFavorite(prompt) }
     }
 
     fun openEditEntryDialog(entry: MealEntry) {
@@ -509,99 +354,131 @@ class JournableViewModel(application: Application) : AndroidViewModel(applicatio
         activeOptionEntry.value = null
     }
 
-    fun saveEditedEntry(entry: MealEntry, newPrompt: String, newCals: Int, newCarbs: Int, newProtein: Int, newFat: Int) {
-        viewModelScope.launch {
-            val result = SmartNutritionParser.parsePrompt(newPrompt)
-            val json = SmartNutritionParser.toJson(result.items)
-            val updated = entry.copy(
-                originalPrompt = newPrompt,
-                itemsJson = json,
-                totalCalories = newCals,
-                totalCarbs = newCarbs,
-                totalProtein = newProtein,
-                totalFat = newFat
-            )
-            repository.updateMealEntry(updated)
-            editEntryDialogTarget.value = null
+    /** New text alone is analysed again; numbers the user typed always win. */
+    fun saveEditedEntry(entry: MealEntry, newPrompt: String, calories: Int, carbs: Int, protein: Int, fat: Int) {
+        editEntryDialogTarget.value = null
+        val prompt = newPrompt.trim().ifEmpty { entry.originalPrompt }
+        val sameNumbers = calories == entry.totalCalories && carbs == entry.totalCarbs &&
+            protein == entry.totalProtein && fat == entry.totalFat
+        when {
+            sameNumbers && prompt == entry.originalPrompt -> Unit
+            sameNumbers -> reanalyzeMealEntry(entry, prompt)
+            else -> setNumbers(entry.id, prompt, calories, carbs, protein, fat)
         }
     }
 
-    fun logSavedOrRecentEntry(promptText: String) {
-        isSavedEntriesSheetOpen.value = false
-        processInputAndLog(promptText)
-    }
+    fun updateMealMacros(entry: MealEntry, calories: Int, carbs: Int, protein: Int, fat: Int) =
+        setNumbers(entry.id, entry.originalPrompt, calories, carbs, protein, fat)
 
-    val selectedMealEntryForEdit = MutableStateFlow<MealEntry?>(null)
-    val showFeedbackDialog = MutableStateFlow(false)
-
-    fun reanalyzeMealEntry(entry: MealEntry, newPrompt: String) {
-        if (newPrompt.trim() == entry.originalPrompt.trim()) return
-
-        viewModelScope.launch {
-            // Set analyzing state
-            val analyzingEntry = entry.copy(
-                originalPrompt = newPrompt,
-                isAnalyzing = true
-            )
-            repository.updateMealEntry(analyzingEntry)
-
-            val startTime = System.currentTimeMillis()
-            val result = geminiAiService.processMultiModalInput(prompt = newPrompt)
-
-            val elapsedTime = System.currentTimeMillis() - startTime
-            if (elapsedTime < 1500L) {
-                delay(1500L - elapsedTime)
-            }
-
-            val json = SmartNutritionParser.toJson(result.items)
-            val updatedEntry = analyzingEntry.copy(
-                itemsJson = json,
-                totalCalories = result.totalCalories,
-                totalCarbs = result.totalCarbs,
-                totalProtein = result.totalProtein,
-                totalFat = result.totalFat,
-                isAnalyzing = false
-            )
-
-            repository.updateMealEntry(updatedEntry)
-        }
-    }
-
-    fun updateMealMacros(entry: MealEntry, isFood: Boolean, calories: Int, carbs: Int, protein: Int, fat: Int) {
-        viewModelScope.launch {
-            val updated = entry.copy(
-                totalCalories = calories,
-                totalCarbs = carbs,
-                totalProtein = protein,
-                totalFat = fat
-            )
-            repository.updateMealEntry(updated)
-            selectedMealEntryForEdit.value = null
-        }
-    }
-
-    fun updateMealDateTime(entry: MealEntry, newDate: String, newTime: String) {
-        viewModelScope.launch {
-            val updated = entry.copy(
-                date = newDate,
-                formattedTime = newTime
-            )
-            repository.updateMealEntry(updated)
-            selectedMealEntryForEdit.value = null
-        }
-    }
-
-    fun updateGoals(targetCals: Int, carbs: Int, protein: Int, fat: Int) {
-        viewModelScope.launch {
-            val cur = userProfile.value
-            repository.saveProfile(
-                cur.copy(
-                    targetCalories = targetCals,
-                    targetCarbs = carbs,
-                    targetProtein = protein,
-                    targetFat = fat
+    private fun setNumbers(id: Long, prompt: String, calories: Int, carbs: Int, protein: Int, fat: Int) {
+        launchSafely {
+            repository.modifyMeal(id) { row ->
+                // Items describing other text would be misleading.
+                val items = if (prompt == row.originalPrompt) SmartNutritionParser.fromJson(row.itemsJson) else emptyList()
+                row.copy(
+                    originalPrompt = prompt,
+                    itemsJson = SmartNutritionParser.toJson(
+                        NutritionCalculator.rescaleItems(items, prompt, calories, carbs, protein, fat)
+                    ),
+                    totalCalories = calories,
+                    totalCarbs = carbs,
+                    totalProtein = protein,
+                    totalFat = fat,
+                    analysisSource = AnalysisSource.MANUAL,
+                    isAnalyzing = false
                 )
+            }
+        }
+    }
+
+    fun updateMealDateTime(entry: MealEntry, date: LocalDate, time: LocalTime) {
+        launchSafely {
+            repository.modifyMeal(entry.id) {
+                it.copy(date = AppDates.format(date), formattedTime = AppDates.formatTime(time))
+            }
+        }
+    }
+
+    // --- Goals, water, weight ---
+
+    fun saveGoals(calories: Int, carbsPct: Int, proteinPct: Int, fatPct: Int) {
+        launchSafely { repository.updateProfile { it.withGoals(calories, carbsPct, proteinPct, fatPct) } }
+    }
+
+    fun finishGoalCalculator(calories: Int, targetWeightKg: Float?) {
+        launchSafely {
+            repository.updateProfile {
+                it.withGoals(calories, it.carbsPct, it.proteinPct, it.fatPct)
+                    .copy(targetWeightKg = targetWeightKg ?: it.targetWeightKg)
+            }
+            currentScreen.value = AppScreen.DAILY_GOALS
+        }
+    }
+
+    private fun UserProfile.withGoals(calories: Int, carbs: Int, protein: Int, fat: Int): UserProfile {
+        val grams = NutritionCalculator.macroGrams(calories, carbs, protein, fat)
+        return copy(
+            targetCalories = calories, carbsPct = carbs, proteinPct = protein, fatPct = fat,
+            targetCarbs = grams.first, targetProtein = grams.second, targetFat = grams.third
+        )
+    }
+
+    fun incrementWater() = changeWater(1)
+    fun decrementWater() = changeWater(-1)
+
+    private fun changeWater(change: Int) {
+        val date = AppDates.format(selectedDate.value)
+        launchSafely { repository.addWater(date, change) }
+    }
+
+    fun addWeightLog(weightKg: Float, date: LocalDate, time: LocalTime) {
+        val millis = date.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        launchSafely {
+            repository.insertWeightLog(
+                WeightLog(weightKg = weightKg, dateString = AppDates.format(date), timestamp = millis)
             )
         }
+    }
+
+    fun deleteWeightLog(logId: Long) {
+        launchSafely { repository.deleteWeightLog(logId) }
+    }
+
+    // --- Settings ---
+
+    fun updateSettings(change: (UserProfile) -> UserProfile) {
+        launchSafely { repository.updateProfile(change) }
+    }
+
+    fun setReminder(reminder: Reminder, enabled: Boolean) = updateReminders {
+        when (reminder) {
+            Reminder.MORNING -> it.copy(reminderMorning = enabled)
+            Reminder.AFTERNOON -> it.copy(reminderAfternoon = enabled)
+            Reminder.EVENING -> it.copy(reminderEvening = enabled)
+            Reminder.WEEKLY -> it.copy(weeklyReport = enabled)
+        }
+    }
+
+    /** The weekly report follows the first day of the week. */
+    fun setFirstDayOfWeek(day: String) = updateReminders { it.copy(firstDayOfWeek = day) }
+
+    private fun updateReminders(change: (UserProfile) -> UserProfile) {
+        launchSafely {
+            repository.updateProfile(change)
+            reminders.sync(repository.profileOnce())
+        }
+    }
+
+    fun clearAllUserData() {
+        launchSafely {
+            repository.clearAllData()
+            reminders.sync(repository.profileOnce())
+            currentScreen.value = AppScreen.DASHBOARD
+        }
+    }
+
+    private companion object {
+        val DAY_NAME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.US)
+        val DAY_NUMBER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd", Locale.US)
     }
 }

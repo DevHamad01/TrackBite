@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import java.time.LocalDate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,13 +25,12 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.viewmodel.DateInfo
 import com.example.ui.theme.GreenActivePill
 import com.example.ui.theme.GreenPrimary
-import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
 fun DateSelectorStrip(
     dates: List<DateInfo>,
-    onDateSelect: (String) -> Unit,
+    onDateSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -58,7 +58,7 @@ fun DateSelectorStrip(
                         color = borderColor,
                         shape = RoundedCornerShape(10.dp)
                     )
-                    .clickable { onDateSelect(dateItem.dateString) }
+                    .clickable { onDateSelect(dateItem.date) }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.util.Units
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,18 +28,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.WaterLog
 import com.example.ui.theme.CardBorder
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
 fun WaterTrackingCard(
     waterLog: WaterLog,
+    liquidUnit: String,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val liters = String.format("%.1fL", waterLog.cups * 0.25f)
     val remainingCups = Math.max(0, waterLog.targetCups - waterLog.cups)
 
     Card(
@@ -56,7 +56,7 @@ fun WaterTrackingCard(
         ) {
             // Header
             Text(
-                text = "Water: $liters",
+                text = "Water: ${Units.formatLiquid(waterLog.cups, liquidUnit)}",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary

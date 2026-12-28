@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.util.Units
+import com.example.util.AppDates
+import com.example.ui.components.PastDatePickerDialog
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,8 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -27,35 +31,25 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -78,12 +71,8 @@ import com.example.ui.theme.CardBorder
 import com.example.ui.theme.GreenPrimary
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -92,9 +81,10 @@ import java.util.Locale
 fun WeightTrackerScreen(
     userProfile: UserProfile,
     weightLogs: List<WeightLog>,
-    onAddWeightLog: (Float, String) -> Unit,
+    onAddWeightLog: (Float, LocalDate, LocalTime) -> Unit,
     onDeleteWeightLog: (Long) -> Unit,
     onUpdateTargetWeight: (Float) -> Unit,
+    today: LocalDate,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -102,17 +92,19 @@ fun WeightTrackerScreen(
     val targetGreen = GreenPrimary
     val chartGridGray = Color(0xFFE5E7EB)
 
-    val currentWeightKg = weightLogs.firstOrNull()?.weightKg ?: 70f
-    var targetWeightKg by remember(userProfile) { mutableIntStateOf(75) }
+    val unit = userProfile.weightUnit
+    val unitLabel = Units.weightLabel(unit)
+    val currentWeightKg = weightLogs.firstOrNull()?.weightKg
+    val targetWeightKg = userProfile.targetWeightKg
     var isEditTargetDialogOpen by remember { mutableStateOf(false) }
-    var targetInputText by remember { mutableStateOf(targetWeightKg.toString()) }
+    var targetInputText by remember { mutableStateOf("") }
 
     var selectedFilterTab by remember { mutableStateOf("Week") } // "Week", "Month", "Year", "All time"
     val filterTabs = listOf("Week", "Month", "Year", "All time")
 
     // Dialog & Picker States
     var isAddWeightDialogOpen by remember { mutableStateOf(false) }
-    var inputWeightText by remember { mutableStateOf(currentWeightKg.toInt().toString()) }
+    var inputWeightText by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedTime by remember { mutableStateOf(LocalTime.now()) }
 
@@ -141,7 +133,7 @@ fun WeightTrackerScreen(
                 },
                 actions = {
                     IconButton(onClick = {
-                        inputWeightText = currentWeightKg.toInt().toString()
+                        inputWeightText = currentWeightKg?.let { Units.weightNumber(it, unit) }.orEmpty()
                         selectedDate = LocalDate.now()
                         selectedTime = LocalTime.now()
                         isAddWeightDialogOpen = true
@@ -195,7 +187,7 @@ fun WeightTrackerScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "${"%.1f".format(currentWeightKg)} kg",
+                            text = currentWeightKg?.let { Units.formatWeight(it, unit) } ?: "--",
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -211,7 +203,7 @@ fun WeightTrackerScreen(
                         .weight(1f)
                         .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
                         .clickable {
-                            targetInputText = targetWeightKg.toString()
+                            targetInputText = Units.weightNumber(targetWeightKg, unit)
                             isEditTargetDialogOpen = true
                         }
                 ) {
@@ -240,7 +232,7 @@ fun WeightTrackerScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "$targetWeightKg kg",
+                            text = Units.formatWeight(targetWeightKg, unit),
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -294,7 +286,16 @@ fun WeightTrackerScreen(
                     .padding(12.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    val logsAsc = remember(weightLogs) { weightLogs.sortedBy { it.timestamp } }
+                    val logsAsc = remember(weightLogs, selectedFilterTab, today) {
+                        val from = when (selectedFilterTab) {
+                            "Week" -> today.minusDays(6)
+                            "Month" -> today.minusMonths(1)
+                            "Year" -> today.minusYears(1)
+                            else -> LocalDate.MIN
+                        }
+                        weightLogs.filter { log -> AppDates.parse(log.dateString)?.let { it >= from } ?: false }
+                            .sortedBy { it.timestamp }
+                    }
 
                     Box(
                         modifier = Modifier
@@ -307,7 +308,7 @@ fun WeightTrackerScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "No weight logs recorded yet.\nTap '+' to log your weight.",
+                                    text = if (weightLogs.isEmpty()) "No weight logs recorded yet.\nTap '+' to log your weight." else "No weight logs in this period.",
                                     fontSize = 14.sp,
                                     color = TextMuted,
                                     textAlign = TextAlign.Center
@@ -315,10 +316,10 @@ fun WeightTrackerScreen(
                             }
                         } else {
                             val minWeight = remember(logsAsc, targetWeightKg) {
-                                (minOf(logsAsc.minOf { it.weightKg }, targetWeightKg.toFloat()) - 5f).coerceAtLeast(0f)
+                                (minOf(logsAsc.minOf { it.weightKg }, targetWeightKg) - 5f).coerceAtLeast(0f)
                             }
                             val maxWeight = remember(logsAsc, targetWeightKg) {
-                                (maxOf(logsAsc.maxOf { it.weightKg }, targetWeightKg.toFloat()) + 5f)
+                                (maxOf(logsAsc.maxOf { it.weightKg }, targetWeightKg) + 5f)
                             }
 
                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -403,16 +404,17 @@ fun WeightTrackerScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = 28.dp, top = 16.dp),
+                                    .padding(bottom = 22.dp, top = 12.dp),
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
                                 (4 downTo 0).forEach { i ->
-                                    val labelVal = (minWeight + i * stepVal).toInt()
+                                    val labelVal = Units.fromKg(minWeight + i * stepVal, unit).roundToInt()
                                     Text(
                                         text = "$labelVal",
                                         fontSize = 11.sp,
                                         color = TextMuted,
-                                        modifier = Modifier.width(36.dp)
+                                        // Centred on its grid line
+                                        modifier = Modifier.width(36.dp).height(16.dp).wrapContentHeight(unbounded = true)
                                     )
                                 }
                             }
@@ -452,7 +454,7 @@ fun WeightTrackerScreen(
                     ) {
                         Column {
                             Text(
-                                text = "${"%.1f".format(entry.weightKg)} kg",
+                                text = Units.formatWeight(entry.weightKg, unit),
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
@@ -482,6 +484,7 @@ fun WeightTrackerScreen(
 
     // Edit Target Weight Dialog
     if (isEditTargetDialogOpen) {
+        val newTarget = Units.parseWeightKg(targetInputText, unit)
         Dialog(onDismissRequest = { isEditTargetDialogOpen = false }) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -497,7 +500,7 @@ fun WeightTrackerScreen(
                         .padding(24.dp)
                 ) {
                     Text(
-                        text = "Set Target Weight (kg)",
+                        text = "Set Target Weight ($unitLabel)",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -506,7 +509,9 @@ fun WeightTrackerScreen(
                     OutlinedTextField(
                         value = targetInputText,
                         onValueChange = { targetInputText = it },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = newTarget == null,
+                        supportingText = if (newTarget != null) null else ({ Text("Enter ${Units.fromKg(Units.MIN_WEIGHT_KG, unit).roundToInt()} to ${Units.fromKg(Units.MAX_WEIGHT_KG, unit).roundToInt()} $unitLabel") }),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -520,14 +525,13 @@ fun WeightTrackerScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(
+                            enabled = newTarget != null,
                             onClick = {
-                                val newTarget = targetInputText.toFloatOrNull() ?: 75f
-                                targetWeightKg = newTarget.toInt()
-                                onUpdateTargetWeight(newTarget)
+                                newTarget?.let(onUpdateTargetWeight)
                                 isEditTargetDialogOpen = false
                             }
                         ) {
-                            Text(text = "Save", color = buttonBlue, fontWeight = FontWeight.Bold)
+                            Text(text = "Save", color = if (newTarget != null) buttonBlue else TextMuted, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -537,6 +541,7 @@ fun WeightTrackerScreen(
 
     // Add / Edit Weight Entry Dialog
     if (isAddWeightDialogOpen) {
+        val newWeight = Units.parseWeightKg(inputWeightText, unit)
         Dialog(onDismissRequest = { isAddWeightDialogOpen = false }) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -563,8 +568,11 @@ fun WeightTrackerScreen(
                     OutlinedTextField(
                         value = inputWeightText,
                         onValueChange = { inputWeightText = it },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text("Weight in kg") },
+                        singleLine = true,
+                        isError = newWeight == null,
+                        supportingText = if (newWeight != null) null else ({ Text("Enter ${Units.fromKg(Units.MIN_WEIGHT_KG, unit).roundToInt()} to ${Units.fromKg(Units.MAX_WEIGHT_KG, unit).roundToInt()} $unitLabel") }),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text("Weight in $unitLabel") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -637,14 +645,13 @@ fun WeightTrackerScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(
+                            enabled = newWeight != null,
                             onClick = {
-                                val weightVal = inputWeightText.toFloatOrNull() ?: 70f
-                                val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
-                                onAddWeightLog(weightVal, selectedDate.format(dateFormatter))
+                                newWeight?.let { onAddWeightLog(it, selectedDate, selectedTime) }
                                 isAddWeightDialogOpen = false
                             }
                         ) {
-                            Text(text = "Save", fontSize = 15.sp, color = buttonBlue, fontWeight = FontWeight.Bold)
+                            Text(text = "Save", fontSize = 15.sp, color = if (newWeight != null) buttonBlue else TextMuted, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -654,32 +661,7 @@ fun WeightTrackerScreen(
 
     // Date Picker Dialog for Weight Log
     if (isDatePickerDialogOpen) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        )
-
-        DatePickerDialog(
-            onDismissRequest = { isDatePickerDialogOpen = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-                        }
-                        isDatePickerDialogOpen = false
-                    }
-                ) {
-                    Text("OK", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { isDatePickerDialogOpen = false }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        PastDatePickerDialog(selectedDate, onDismiss = { isDatePickerDialogOpen = false }) { selectedDate = it }
     }
 
     // Time Picker Dialog for Weight Log

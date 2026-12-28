@@ -43,6 +43,7 @@ fun SettingsScreen(
     onNavigateToFirstDay: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToTermsPrivacy: () -> Unit,
+    onUpgradeClick: () -> Unit,
     onExportClick: () -> Unit = {},
     liquidUnit: String,
     weightUnit: String,
@@ -107,7 +108,7 @@ fun SettingsScreen(
             SettingsClickableRow(
                 title = "Upgrade to Premium",
                 subtitle = "Free for now",
-                onClick = { /* Upgrade action */ }
+                onClick = onUpgradeClick
             )
 
             HorizontalDivider(color = CardBorder, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))

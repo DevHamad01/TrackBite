@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.clickable
+import com.example.util.AppDates
+import com.example.ui.components.PickerField
+import com.example.ui.components.PastDatePickerDialog
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,19 +20,15 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,10 +45,8 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.model.MealEntry
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -57,24 +54,14 @@ import java.util.Locale
 @Composable
 fun ChangeDateTimeScreen(
     mealEntry: MealEntry,
-    onSave: (entry: MealEntry, dateStr: String, timeStr: String) -> Unit,
+    onSave: (entry: MealEntry, date: LocalDate, time: LocalTime) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val displayDateFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US)
-    val appDateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
-    val appTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var selectedTime by remember {
-        mutableStateOf(
-            try {
-                LocalTime.parse(mealEntry.formattedTime, appTimeFormatter)
-            } catch (e: Exception) {
-                LocalTime.now()
-            }
-        )
-    }
+    var selectedDate by rememberSaveable { mutableStateOf(AppDates.parse(mealEntry.date) ?: LocalDate.now()) }
+    var selectedTime by rememberSaveable { mutableStateOf(AppDates.parseTime(mealEntry.formattedTime) ?: LocalTime.now()) }
 
     var isDatePickerOpen by remember { mutableStateOf(false) }
     var isTimePickerOpen by remember { mutableStateOf(false) }
@@ -120,22 +107,12 @@ fun ChangeDateTimeScreen(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            OutlinedTextField(
+            PickerField(
                 value = selectedDate.format(displayDateFormatter),
-                onValueChange = {},
-                readOnly = true,
-                trailingIcon = {
-                    IconButton(onClick = { isDatePickerOpen = true }) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = "Select Date",
-                            tint = TextPrimary
-                        )
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { isDatePickerOpen = true }
+                icon = Icons.Default.CalendarMonth,
+                description = "Select Date",
+                onClick = { isDatePickerOpen = true },
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -148,22 +125,12 @@ fun ChangeDateTimeScreen(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            OutlinedTextField(
-                value = selectedTime.format(appTimeFormatter),
-                onValueChange = {},
-                readOnly = true,
-                trailingIcon = {
-                    IconButton(onClick = { isTimePickerOpen = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = "Select Time",
-                            tint = TextPrimary
-                        )
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { isTimePickerOpen = true }
+            PickerField(
+                value = AppDates.formatTime(selectedTime),
+                icon = Icons.Default.Schedule,
+                description = "Select Time",
+                onClick = { isTimePickerOpen = true },
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -171,9 +138,7 @@ fun ChangeDateTimeScreen(
             // Submit Button
             Button(
                 onClick = {
-                    val dateStr = selectedDate.format(appDateFormatter)
-                    val timeStr = selectedTime.format(appTimeFormatter)
-                    onSave(mealEntry, dateStr, timeStr)
+                    onSave(mealEntry, selectedDate, selectedTime)
                     onBackClick()
                 },
                 shape = RoundedCornerShape(24.dp),
@@ -193,32 +158,7 @@ fun ChangeDateTimeScreen(
 
     // Date Picker Dialog
     if (isDatePickerOpen) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        )
-
-        DatePickerDialog(
-            onDismissRequest = { isDatePickerOpen = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-                        }
-                        isDatePickerOpen = false
-                    }
-                ) {
-                    Text("OK", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { isDatePickerOpen = false }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        PastDatePickerDialog(selectedDate, onDismiss = { isDatePickerOpen = false }) { selectedDate = it }
     }
 
     // Time Picker Dialog

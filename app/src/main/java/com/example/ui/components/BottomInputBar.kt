@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,11 +41,9 @@ import com.example.ui.theme.TextMuted
 fun BottomInputBar(
     inputText: String,
     isProcessingAi: Boolean,
-    freeEntriesRemaining: Int,
     onInputTextChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onSavedEntriesClick: () -> Unit,
-    onUpgradeClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isTyping = inputText.isNotEmpty()
@@ -54,6 +53,7 @@ fun BottomInputBar(
             .fillMaxWidth()
             .background(Color.White)
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Bottom Bar Layout: Input Bubble on Left, Action Icons / Send Button on Right
@@ -111,7 +111,7 @@ fun BottomInputBar(
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF23602D))
-                                .clickable { onSubmit() },
+                                .clickable(enabled = inputText.isNotBlank()) { onSubmit() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

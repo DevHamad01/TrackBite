@@ -1,13 +1,16 @@
 package com.example.ui.screens
 
+import com.example.util.Units
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
@@ -45,7 +48,7 @@ fun LiquidUnitScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val units = listOf("Litre (L)", "Fluid Ounce (fl oz)")
+    val units = listOf(Units.LITRE, Units.FLUID_OUNCE)
 
     Scaffold(
         topBar = {
@@ -117,7 +120,7 @@ fun WeightUnitScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val units = listOf("Kilogram (kg)", "Pound (lb)")
+    val units = listOf(Units.KILOGRAM, Units.POUND)
 
     Scaffold(
         topBar = {
@@ -256,11 +259,12 @@ fun FirstDayOfWeekScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsSettingsScreen(
+    weeklyReport: Boolean,
+    onWeeklyReportChange: (Boolean) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val buttonBlue = GreenPrimary
-    var weeklyReportChecked by remember { mutableStateOf(true) }
 
     Scaffold(
         topBar = {
@@ -298,7 +302,7 @@ fun NotificationsSettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { weeklyReportChecked = !weeklyReportChecked }
+                    .clickable { onWeeklyReportChange(!weeklyReport) }
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -309,8 +313,8 @@ fun NotificationsSettingsScreen(
                     color = TextPrimary
                 )
                 Checkbox(
-                    checked = weeklyReportChecked,
-                    onCheckedChange = { weeklyReportChecked = it },
+                    checked = weeklyReport,
+                    onCheckedChange = onWeeklyReportChange,
                     colors = CheckboxDefaults.colors(
                         checkedColor = buttonBlue,
                         uncheckedColor = TextMuted
@@ -328,6 +332,27 @@ fun TermsAndPrivacyScreen(
     modifier: Modifier = Modifier
 ) {
     val buttonBlue = GreenPrimary
+
+    var openDocument by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    openDocument?.let { (title, text) ->
+        AlertDialog(
+            onDismissRequest = { openDocument = null },
+            title = { Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Text(
+                    text = text,
+                    fontSize = 14.sp,
+                    color = TextPrimary,
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { openDocument = null }) { Text("Close", color = buttonBlue) }
+            },
+            containerColor = Color.White
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -369,7 +394,7 @@ fun TermsAndPrivacyScreen(
                 color = buttonBlue,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { /* open terms */ }
+                    .clickable { openDocument = "Terms of Use" to TERMS_TEXT }
                     .padding(vertical = 4.dp)
             )
             Text(
@@ -378,9 +403,21 @@ fun TermsAndPrivacyScreen(
                 color = buttonBlue,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { /* open privacy */ }
+                    .clickable { openDocument = "Privacy Policy" to PRIVACY_TEXT }
                     .padding(vertical = 4.dp)
             )
         }
     }
 }
+
+private const val TERMS_TEXT =
+    "TrackBite is a personal food and exercise log. Calories, macros and goals are estimates and can be wrong. " +
+        "They are not medical advice. Talk to a doctor or dietitian before making health decisions based on them."
+
+private const val PRIVACY_TEXT =
+    "Your entries, weight, water, goals and settings are stored on this phone. If Android backup is turned on, " +
+        "the phone may include them in your own device backup.\n\n" +
+        "When a Gemini API key is set up, the text of each meal or workout you log is sent to Google's Gemini service " +
+        "to estimate its nutrition. Nothing else is sent. Without a key, entries are estimated on the phone.\n\n" +
+        "Reports and feedback leave the phone only when you share or send them yourself. " +
+        "You can erase everything from the Account screen."
