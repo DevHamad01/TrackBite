@@ -99,9 +99,9 @@ class GeminiAiService(
     }
 
     companion object {
-        // The second is used when the first is busy, over its quota or retired. It is Google's alias for its
-        // current Flash-Lite model, so it keeps working when models are replaced.
-        val MODELS = listOf("gemini-4-hydrogen", "gemini-flash-lite-latest")
+        // The first is Google's alias for its current Flash-Lite model, so it survives model changes.
+        // The second is used when the first is busy, over its quota or gone.
+        val MODELS = listOf("gemini-flash-lite-latest", "gemini-4-hydrogen")
         private const val PLACEHOLDER_KEY = "MY_GEMINI_API_KEY"
         private val leadingNumber = Regex("^\\s*(-?\\d+(?:\\.\\d+)?)")
 

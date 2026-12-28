@@ -8,7 +8,7 @@ Resume here if a session is interrupted. Status: `OPEN`, `FIXED` (code checked, 
 - [x] 1. Baseline build committed
 - [x] 2. Audit
 - [x] 3. Fixes
-- [x] 4. Automated tests (83 pass)
+- [x] 4. Automated tests (85 pass)
 - [x] 4. Emulator tests, including an upgrade from the original app with data
 - [ ] 4. Phone tests (blocked: phone not connected)
 - [ ] 5. Install (blocked: phone not connected)
@@ -24,7 +24,7 @@ Resume here if a session is interrupted. Status: `OPEN`, `FIXED` (code checked, 
 | 5 | All | Typed text is invisible when the phone is in dark mode | Dark theme colours on hardcoded white screens | Always use the light design | EMULATOR |
 | 6 | All | Crash risk on Android 7 (API 24/25) | `java.time` without desugaring, minSdk 24 | Core library desugaring | FIXED (no Android 7 device to try it on) |
 | 7 | All | Date pickers open on the wrong day east of UTC and return the wrong day west of it | Material pickers use UTC millis; code used the local zone | One UTC conversion helper | TESTED |
-| 8 | Dashboard | AI analysis never works | `gemini-1.5-flash` is no longer listed by Google; no key in the project | `gemini-4-hydrogen`, then `gemini-flash-lite-latest`; key from `.env` | TESTED (fake server; both models also answered the same request live) |
+| 8 | Dashboard | AI analysis never works | `gemini-1.5-flash` is no longer listed by Google; no key in the project | `gemini-flash-lite-latest`, then `gemini-4-hydrogen`; key from `.env` | TESTED, EMULATOR (real key) |
 | 9 | Dashboard | AI failures are hidden and replaced with made-up numbers | Every error silently falls back; missing fields default to 150 kcal | Strict response parsing; message; "Offline estimate" label on the entry | TESTED, EMULATOR |
 | 10 | Dashboard | Entry stuck on "Analysing.." if the app is killed | Nothing resumes it | Pending entries are finished on next start | TESTED |
 | 11 | Dashboard | "30 min run" = -4500 kcal, "200g rice" = 90,000 kcal | Offline parser treats every number as a count | Units, minutes, km, grams, decimals, fractions | TESTED, EMULATOR |
@@ -82,7 +82,7 @@ Resume here if a session is interrupted. Status: `OPEN`, `FIXED` (code checked, 
 | 63 | Build | Existing tests do not compile or assert template values | References to code that does not exist | Pointed at the real app | TESTED |
 | 64 | Code | Unreachable confirmation card and unused state | Never triggered | Removed | FIXED |
 | 65 | Login | Hidden on purpose (README) | - | Left as is | Left as is |
-| 66 | Dashboard | Typed letters doubled or lost ("TTEST") | The food box was fed by an asynchronous flow | Immediate Compose state | EMULATOR |
+| 66 | Dashboard | Food box text could lag behind fast typing | Fed by an asynchronous flow | Immediate Compose state | FIXED as a precaution. The doubled letters seen on the emulator came from its simulated typing: Android Settings shows them too |
 | 67 | Dashboard | Offline: "I had 2 eggs" counted as 1; "2% milk" as 2 | Amount only read at the start of the text | Amount found anywhere; percentages and times ignored | TESTED, EMULATOR |
 | 68 | Weight | Chart labels not level with their grid lines; disabled Save looked active | Different paddings; fixed colour | Aligned; greyed out | EMULATOR |
 | 69 | Phone | Install and test on the phone | No phone detected over USB | Connect it with USB debugging on, then `adb install -r` | BLOCKED |

@@ -249,7 +249,7 @@ class JournableViewModel(
 
     // --- Logging ---
 
-    /** Compose state, not a flow: a text field fed by a flow lags behind and doubles or drops letters. */
+    /** Compose state, not a flow: a text field fed by a flow can lag behind fast typing. */
     val inputText = mutableStateOf("")
     val isProcessingAi = MutableStateFlow(false)
 
