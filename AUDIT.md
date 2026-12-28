@@ -10,8 +10,8 @@ Resume here if a session is interrupted. Status: `OPEN`, `FIXED` (code checked, 
 - [x] 3. Fixes
 - [x] 4. Automated tests (85 pass)
 - [x] 4. Emulator tests, including an upgrade from the original app with data
-- [ ] 4. Phone tests (blocked: phone not connected)
-- [ ] 5. Install (blocked: phone not connected)
+- [x] 4. Phone tests (Vivo V2043, Android 11)
+- [x] 5. Installed on the phone
 
 ## Findings
 
