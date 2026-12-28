@@ -85,4 +85,6 @@ Resume here if a session is interrupted. Status: `OPEN`, `FIXED` (code checked, 
 | 66 | Dashboard | Food box text could lag behind fast typing | Fed by an asynchronous flow | Immediate Compose state | FIXED as a precaution. The doubled letters seen on the emulator came from its simulated typing: Android Settings shows them too |
 | 67 | Dashboard | Offline: "I had 2 eggs" counted as 1; "2% milk" as 2 | Amount only read at the start of the text | Amount found anywhere; percentages and times ignored | TESTED, EMULATOR |
 | 68 | Weight | Chart labels not level with their grid lines; disabled Save looked active | Different paddings; fixed colour | Aligned; greyed out | EMULATOR |
-| 69 | Phone | Install and test on the phone | No phone detected over USB | Connect it with USB debugging on, then `adb install -r` | BLOCKED |
+| 70 | Reminders | Android 11 could deliver a reminder hours late | Inexact alarms have a very wide window there | Exact alarms up to Android 11 | PHONE |
+| 69 | Phone | Install and test on the phone | - | Installed on a Vivo V2043 (Android 11) | PHONE |
+| 71 | Export | Year cut off in From and To on narrow phones | Wide double margins | Smaller margins and date font | PHONE |

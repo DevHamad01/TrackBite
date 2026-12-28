@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,7 +119,7 @@ fun ExportReportDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .padding(horizontal = 12.dp, vertical = 20.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     // Header
@@ -235,6 +236,7 @@ fun ExportReportDialog(
                             label = "From",
                             icon = Icons.Default.CalendarMonth,
                             iconTint = GreenPrimary,
+                            textStyle = TextStyle(fontSize = 13.sp, color = TextPrimary), // the full date must fit narrow phones
                             description = "Select Start Date",
                             onClick = {
                                 datePreset = "Custom"
@@ -249,6 +251,7 @@ fun ExportReportDialog(
                             label = "To",
                             icon = Icons.Default.CalendarMonth,
                             iconTint = GreenPrimary,
+                            textStyle = TextStyle(fontSize = 13.sp, color = TextPrimary), // the full date must fit narrow phones
                             description = "Select End Date",
                             onClick = {
                                 datePreset = "Custom"
@@ -335,7 +338,7 @@ fun ExportReportDialog(
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { selectedFormat = "PDF" }
-                                .padding(12.dp)
+                                .padding(horizontal = 4.dp, vertical = 12.dp)
                         ) {
                             RadioButton(
                                 selected = selectedFormat == "PDF",
@@ -360,7 +363,7 @@ fun ExportReportDialog(
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { selectedFormat = "CSV" }
-                                .padding(12.dp)
+                                .padding(horizontal = 4.dp, vertical = 12.dp)
                         ) {
                             RadioButton(
                                 selected = selectedFormat == "CSV",

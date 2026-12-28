@@ -11,7 +11,7 @@
 9. **Streak.** Consecutive days with an entry. Today does not break it until it is over.
 10. **Future dates** cannot be selected or logged to.
 11. **Goal calculator.** 7700 kcal per kg, minimum 1200 kcal. Target weight comes after height because the healthy range depends on height. Invented user counts and ratings were removed.
-12. **Reminders** use inexact alarms, so they can arrive some minutes late but need no special permission. All are off by default, the weekly report included, because Android asks for permission first.
+12. **Reminders** are exact up to Android 11. From Android 12 they are inexact (up to an hour late), because exact alarms need a special permission there. All are off by default, the weekly report included, because Android asks for permission first.
 13. **Light design only.** The screens use fixed light colours, so dark mode made text unreadable.
 14. **Removed.** The microphone permission, the confirmation card that nothing could open, and unused libraries (Firebase, Retrofit, Coil, logging interceptor). The login screen stays hidden, as the README describes.
 15. **Input limits.** 20,000 kcal and 5,000 g per entry, 100 cups, 20 to 500 kg.

@@ -70,9 +70,13 @@ class AlarmReminderScheduler(private val context: Context) : ReminderScheduler {
             )
             if (reminder.isEnabled(profile)) {
                 val at = reminder.nextTrigger(LocalDateTime.now(), profile.firstDayOfWeek)
-                alarms.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pending
-                )
+                val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                // Before Android 12 an inexact alarm can be hours late, and an exact one needs no permission.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+                } else {
+                    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+                }
             } else {
                 alarms.cancel(pending)
             }
